@@ -45,6 +45,10 @@ output,.tm{font-variant-numeric:tabular-nums}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
 .tm{color:var(--mut);font-size:14px}
 .tools{display:flex;gap:6px}
+.now{font-size:22px;font-weight:800;color:var(--c);font-variant-numeric:tabular-nums;white-space:nowrap}
+.song.playing{border-color:var(--c)}
+#np{min-height:22px;margin:0 0 4px;font-weight:600}
+#np span{margin-right:18px;white-space:nowrap}
 .tools button{min-width:44px;padding:0 12px}
 .body{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 24px;align-items:center;margin-top:8px}
 canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
@@ -119,9 +123,10 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
 
 <section class="res" aria-label="Combined song">
   <div class="rh"><h2>Your combined song</h2><span class="tm" id="rt"></span></div>
+  <p id="np" class="tm" aria-live="off"></p>
   <canvas id="rc" aria-label="Waveform of the combined song, click to listen from that point"></canvas>
   <div class="rh">
-    <div class="acts"><button class="pri" id="rp">Play</button></div>
+    <div class="acts"><button class="pri" id="rp">Play</button><button id="rs">Stop</button></div>
     <div class="acts">
       <select id="kbps" aria-label="MP3 quality"><option value="128">MP3 128 kbps</option><option value="192" selected>MP3 192 kbps</option><option value="320">MP3 320 kbps</option></select>
       <button class="pri" id="dl">Download combined song</button>
@@ -187,6 +192,7 @@ function renderList(){
     <button data-act="hear">Hear this join</button></div>`:'')+
     `<section class="song" data-id="${s.id}" style="--c:${col(s)}" aria-label="Song ${i+1}">
     <div class="sh"><span class="num">${i+1}</span><div class="st"><strong class="nm">${esc(s.name)}</strong><span class="tm len"></span></div>
+    <span class="now"></span>
     <div class="tools"><button data-act="up" aria-label="Move up"${i?'':' disabled'}>↑</button><button data-act="down" aria-label="Move down"${i<songs.length-1?'':' disabled'}>↓</button><button data-act="rm">Remove</button></div></div>
     <div class="body"><canvas aria-label="Waveform of song ${i+1}, the bright part is used"></canvas>
     <div><div class="knobs">
@@ -195,7 +201,7 @@ function renderList(){
       <label><span class="lab">Volume <output data-o="vol"></output></span><input type="range" data-k="vol" min="0" max="1.5" step="0.01" value="${s.vol}"></label>
     </div><div class="row"><button data-act="pv">Preview</button><button data-act="pe">Preview the ending</button></div></div></div>
   </section>`).join(''):'<div class="empty">No songs yet. Add two or more songs to combine them.</div>';
-  songs.forEach(s=>{s.el=$(`.song[data-id="${s.id}"]`);s.cv=s.el.querySelector('canvas');syncSong(s)});
+  songs.forEach(s=>{s.el=$(`.song[data-id="${s.id}"]`);s.cv=s.el.querySelector('canvas');s.$now=s.el.querySelector('.now');syncSong(s)});
   changed();
 }
 function syncSong(s){
@@ -210,16 +216,16 @@ $('#songs').addEventListener('input',e=>{
   if(k==='off'){s.off=+v;r.closest('.jn').querySelector('[data-o=off]').textContent=fmt(s.off);changed();return}
   if(k==='len'){s.len=+v;r.closest('.jn').querySelector('[data-o=len]').textContent=v+' s';changed();return}
   if(k==='a'){s.a=Math.min(+v,s.b-1);r.value=s.a}else if(k==='b'){s.b=Math.max(+v,s.a+1);r.value=s.b}else s.vol=+v;
-  syncSong(s);
+  syncSong(s);if(k!=='vol')s.ppos=null;
   const nx=songs[songs.indexOf(s)+1],or=nx&&$(`.jn[data-id="${nx.id}"] [data-k=off]`);if(or)or.max=Math.max(1,s.b-s.a);
-  changed();
+  changed();if(k!=='vol'){s.ppos=null;ui()}
 });
 $('#songs').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
   const s=byId(b.closest('[data-id]').dataset.id),i=songs.indexOf(s),a=b.dataset.act;
   if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;songs.splice(i,1);songs.splice(j,0,s);renderList();$(`.song[data-id="${s.id}"] [data-act=${a}]`)?.focus()}
   else if(a==='rm'){songs.splice(i,1);renderList();say('Removed '+s.name+'.')}
-  else if(a==='pv')P.who===s.id+'a'?stop():play(s.id+'a',s.buf,s.a,s.b-s.a,s.vol);
+  else if(a==='pv'){if(P.who===s.id+'a')return stop();const from=s.ppos!=null&&s.ppos>=s.a&&s.ppos<s.b-0.1?s.ppos:s.a;play(s.id+'a',s.buf,from,s.b-from,s.vol)}
   else if(a==='pe'){if(P.who===s.id+'e')return stop();const len=Math.min(10,s.b-s.a);play(s.id+'e',s.buf,s.b-len,len,s.vol)}
   else if(a==='hear'){if(!await fresh())return;const g=st.plan.segs[i];playRes(Math.max(0,g.join-5))}
 });
@@ -323,18 +329,19 @@ function play(who,buf,from,len,vol){
   stop();ensureCtx();
   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buf;g.gain.value=vol;s.connect(g).connect(ctx.destination);
   s.start(0,Math.max(0,from),len);Object.assign(P,{src:s,who,t0:ctx.currentTime,off:Math.max(0,from)});
-  s.onended=()=>{if(P.src===s){if(who==='r')st.rpos=0;P.src=null;P.who=null;ui()}};ui();
+  s.onended=()=>{if(P.src===s){if(who==='r')st.rpos=0;else{const g=byId(who.slice(0,-1));if(g)g.ppos=null}P.src=null;P.who=null;ui()}};ui();
 }
-function stop(){if(P.src){if(P.who==='r')st.rpos=ppos();const s=P.src;P.src=null;P.who=null;try{s.stop()}catch(e){}}ui()}
+function stop(){if(P.src){if(P.who==='r')st.rpos=ppos();else if(P.who.endsWith('a')){const g=byId(P.who.slice(0,-1));if(g)g.ppos=ppos()}const s=P.src;P.src=null;P.who=null;try{s.stop()}catch(e){}}ui()}
 const ppos=()=>P.src?P.off+(ctx.currentTime-P.t0):0;
 async function playRes(from){if(!await fresh())return;play('r',st.res,from,undefined,1)}
+$('#rs').onclick=()=>{stop();st.rpos=0};
 $('#rp').onclick=()=>P.who==='r'?stop():playRes(st.stale?0:st.rpos);
 $('#rc').addEventListener('pointerdown',e=>{if(!st.res||st.stale)return;const r=$('#rc').getBoundingClientRect();playRes((e.clientX-r.left)/r.width*st.res.duration)});
 
 function ui(){
-  songs.forEach(s=>{if(!s.el)return;const q=x=>s.el.querySelector(x);q('[data-act=pv]').textContent=P.who===s.id+'a'?'Stop':'Preview';q('[data-act=pe]').textContent=P.who===s.id+'e'?'Stop':'Preview the ending'});
+  songs.forEach(s=>{if(!s.el)return;const q=x=>s.el.querySelector(x);q('[data-act=pv]').textContent=P.who===s.id+'a'?'Pause':s.ppos!=null?'Resume':'Preview';q('[data-act=pe]').textContent=P.who===s.id+'e'?'Stop':'Preview the ending'});
   $('#rp').textContent=P.who==='r'?'Pause':'Play';
-  ['#rp','#dl'].forEach(i=>$(i).disabled=st.busy||songs.length<2);
+  ['#rp','#rs','#dl'].forEach(i=>$(i).disabled=st.busy||songs.length<2);
 }
 
 /* drawing */
@@ -353,9 +360,21 @@ function draw(cv,peaks,colr,a0,a1,pos){
   if(pos!=null){g.fillStyle=ink;g.fillRect(Math.min(w-2,pos*w),0,2,h)}
 }
 function loop(){
-  songs.forEach(s=>{if(!s.cv)return;const d=s.buf.duration,mine=P.who&&P.who.slice(0,-1)==s.id;draw(s.cv,s.peaks,col(s),s.a/d,s.b/d,mine?ppos()/d:null)});
   const res=st.res,T=res?res.duration:0,p=st.plan,live=!st.stale&&T;
-  const rp=P.who==='r'?ppos():st.rpos;
+  const rp=P.who==='r'?ppos():st.rpos,np=[];
+  songs.forEach((s,i)=>{
+    if(!s.cv)return;
+    const d=s.buf.duration;let t=null,state='';
+    if(P.who===s.id+'a'||P.who===s.id+'e'){t=ppos();state='play'}
+    else if(P.who==='r'&&live){const g=p.segs.find(g=>g.s===s&&rp>=g.start&&rp<g.end);if(g){t=s.a+rp-g.start;state='play';np.push(`<span style="color:${col(s)}">${i+1}. ${esc(s.name)} · ${fmt(t)} / ${fmt(d)}</span>`)}}
+    else if(s.ppos!=null){t=s.ppos;state='pause'}
+    const txt=state?(state==='pause'?'Paused ':'')+fmt(t)+' / '+fmt(d):'';
+    if(s.$now.textContent!==txt)s.$now.textContent=txt;
+    s.el.classList.toggle('playing',state==='play');
+    draw(s.cv,s.peaks,col(s),s.a/d,s.b/d,t!=null?t/d:null);
+  });
+  const npt=np.length?'Now playing: '+np.join(''):'';
+  if($('#np').dataset.v!==npt){$('#np').dataset.v=npt;$('#np').innerHTML=np.length?'Now playing: '+np.join(''):''}
   draw($('#rc'),live?st.peaks:null,x=>{const t=x*T;let k=0;p.segs.forEach((g,i)=>{if(t>=g.mid)k=i});return col(p.segs[k].s)||COL[k%COL.length]},0,1,live?rp/T:null);
   $('#rt').textContent=live?fmt(rp)+' / '+fmt(T):(songs.length>1?'Changed. Play or download to update.':'');
   $('#rt').classList.toggle('stale',!live&&songs.length>1);

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Song combiner</title>
-<meta name="claude:search" content="A tool that joins two songs into one audio file in the browser. Choose two songs, trim where each starts and ends, set their volumes, and pick how they blend: smooth crossfade, linear fade, filter sweep, echo out or dip to silence, or play them on top of each other. Preview the combined track and the transition, then download it as an MP3. Works like a simple audio joiner or song merger with a timeline view.">
+<meta name="claude:search" content="A tool that joins several songs into one audio file in the browser. Add as many songs as you like, put them in order, trim where each starts and ends, set their volumes, and pick how each one blends into the next: smooth crossfade, linear fade, filter sweep, echo out or dip to silence. Preview the combined track and each transition, then download it as an MP3. Works like an audio joiner, song merger or mixtape maker with a timeline view.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#111216);--ink:light-dark(#15161a,#f1f1f3);--mut:light-dark(#62646d,#a2a4ae);--line:light-dark(#dedfe4,#2e3038);--card:light-dark(#f4f4f6,#1b1c22);--a:#ff4f3a;--b:#2c5cff}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111216);--ink:light-dark(#15161a,#f1f1f3);--mut:light-dark(#62646d,#a2a4ae);--line:light-dark(#dedfe4,#2e3038);--card:light-dark(#f4f4f6,#1b1c22)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -21,7 +21,7 @@ button,.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:
 button:hover,.btn:hover{border-color:var(--ink)}
 button:disabled{opacity:.4;cursor:not-allowed}
 .pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-:focus-visible,.btn:focus-within{outline:3px solid var(--b);outline-offset:2px}
+:focus-visible,.btn:focus-within{outline:3px solid #2c5cff;outline-offset:2px}
 input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--ink)}
 select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 output,.tm{font-variant-numeric:tabular-nums}
@@ -30,25 +30,32 @@ output,.tm{font-variant-numeric:tabular-nums}
 .tl{background:var(--card);border-radius:18px;padding:20px 20px 14px}
 .tlh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline;margin-bottom:14px}
 .tlh strong{font-size:26px;font-weight:800}
-.lanes{position:relative;display:grid;gap:10px}
-.lane{position:relative;height:56px}
-.lane i{position:absolute;top:0;bottom:0;border-radius:10px;display:flex;align-items:center;padding:0 14px;color:#fff;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:left .25s,width .25s}
-#bar1{background:var(--a)}#bar2{background:var(--b)}
-#ov{position:absolute;top:-6px;bottom:-6px;border:2px dashed var(--ink);border-radius:12px;transition:left .25s,width .25s;pointer-events:none}
-#ovl{position:absolute;bottom:-32px;transform:translateX(-50%);font-size:14px;font-weight:600;white-space:nowrap;transition:left .25s}
+.lanes{position:relative;height:122px}
+.lanes i{position:absolute;height:56px;border-radius:10px;display:flex;align-items:center;padding:0 12px;color:#fff;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:left .25s,width .25s}
+.lanes b{position:absolute;top:-6px;bottom:-6px;border:2px dashed var(--ink);border-radius:12px;pointer-events:none;transition:left .25s,width .25s}
 #ph{position:absolute;top:-10px;bottom:-10px;width:2px;background:var(--ink);display:none}
-.scale{display:flex;justify-content:space-between;color:var(--mut);font-size:14px;margin-top:40px}
-.songs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
-.song{background:var(--card);border-radius:18px;padding:18px}
-.sh{display:flex;gap:14px;align-items:center}
-.num{font-weight:800;font-size:44px;line-height:1;color:var(--c);width:30px;flex:none}
-.st{flex:1;display:grid}
+.scale{display:flex;justify-content:space-between;color:var(--mut);font-size:14px;margin-top:12px}
+.lh{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;margin:28px 0 12px}
+.lh p{margin:0;color:var(--mut);font-size:14px}
+.song{background:var(--card);border-radius:18px;padding:16px 18px;border:2px solid transparent}
+.song.drag{border-color:var(--ink);border-style:dashed}
+.sh{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.num{font-weight:800;font-size:40px;line-height:1;color:var(--c);min-width:30px;flex:none}
+.st{flex:1 1 200px;display:grid}
 .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
 .tm{color:var(--mut);font-size:14px}
-canvas{display:block;width:100%;height:96px;margin:14px 0 6px;cursor:pointer;touch-action:none}
+.tools{display:flex;gap:6px}
+.tools button{min-width:44px;padding:0 12px}
+.body{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 24px;align-items:center;margin-top:8px}
+canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
 .song input[type=range]{accent-color:var(--c)}
-.knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 16px}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.jn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 18px;margin:8px 0;border-left:3px dashed var(--line);margin-left:30px}
+.jl{font-weight:600;font-size:15px}
+.jn label{flex:0 1 200px}
+.jn button{min-height:40px;font-size:14px}
+.empty{background:var(--card);border-radius:18px;padding:28px;color:var(--mut);text-align:center}
 .panel{margin-top:16px;border:2px solid var(--ink);border-radius:18px;padding:18px}
 .set{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:18px 28px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
@@ -56,56 +63,52 @@ canvas{display:block;width:100%;height:96px;margin:14px 0 6px;cursor:pointer;tou
 .chip input{position:absolute;opacity:0;inset:0;margin:0}
 .chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:15px;cursor:pointer}
 .chip input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.chip input:focus-visible+span{outline:3px solid var(--b);outline-offset:2px}
+.chip input:focus-visible+span{outline:3px solid #2c5cff;outline-offset:2px}
 .hint{color:var(--mut);font-size:14px;margin:8px 0 0}
 .res{margin-top:16px;background:var(--card);border-radius:18px;padding:18px}
 .rh{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}
-#rc{height:110px}
+#rc{height:110px;margin:14px 0}
 .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .acts .pri{min-width:120px}
 #dl{font-size:17px;min-height:52px;padding:0 24px}
 .prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:12px;visibility:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--ink)}
 #msg{min-height:24px;color:var(--mut);font-size:14px;margin:10px 0 0}
-.stale{color:var(--a);font-weight:600}
+.stale{color:#e2412e;font-weight:600}
 [hidden]{display:none!important}
-@media(max-width:820px){.songs,.set{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.set,.body{grid-template-columns:minmax(0,1fr)}.jn{margin-left:12px}}
 @media(max-width:480px){.knobs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <main>
-<h1>Combine two songs</h1>
-<p class="sub">Choose two songs, trim them, pick how one blends into the other, then download the result as a single MP3. Everything happens in your browser; your files never leave your device.</p>
+<h1>Combine songs</h1>
+<p class="sub">Add as many songs as you like, put them in order, trim them and choose how each one blends into the next. Then download the whole thing as one MP3. Everything happens in your browser; your files never leave your device.</p>
 
 <section class="tl" aria-label="Timeline of the combined song">
-  <div class="tlh"><span class="tm">Combined length</span><strong id="tot">0:00</strong></div>
-  <div class="lanes">
-    <div class="lane"><i id="bar1">Song 1</i></div>
-    <div class="lane"><i id="bar2">Song 2</i></div>
-    <div id="ov"><span id="ovl"></span></div>
-    <div id="ph"></div>
-  </div>
+  <div class="tlh"><span class="tm" id="cnt">Combined length</span><strong id="tot">0:00</strong></div>
+  <div class="lanes" id="lanes"></div>
   <div class="scale"><span>0:00</span><span id="tot2">0:00</span></div>
 </section>
 
-<div class="songs" id="songs"></div>
+<div class="lh">
+  <div><h2>Songs</h2><p>Drop audio files anywhere on the page to add them.</p></div>
+  <label class="btn pri">Add songs<input type="file" id="add" accept="audio/*" multiple hidden></label>
+</div>
+<div id="songs"></div>
 
-<section class="panel" aria-label="How the songs are joined">
+<section class="panel" aria-label="Transitions for every song">
   <div class="set">
     <div>
-      <span class="lab">How to combine</span>
-      <div class="chips" id="mode"></div>
-      <span class="lab" style="margin-top:14px" id="fxl">Transition</span>
+      <span class="lab">Transition for every join</span>
       <div class="chips" id="fx"></div>
       <p class="hint" id="fxhint"></p>
     </div>
     <div>
-      <div id="xfw"><label class="lab" for="xf">Crossfade length <output id="xfo">6 s</output></label>
-      <input type="range" id="xf" min="0.5" max="20" step="0.5" value="6"></div>
-      <div id="offw" hidden><label class="lab" for="off">Song 2 starts at <output id="offo">0:00</output></label>
-      <input type="range" id="off" min="0" max="60" step="0.5" value="0"></div>
+      <label class="lab" for="len">Transition length <output id="leno">6 s</output></label>
+      <input type="range" id="len" min="0.5" max="20" step="0.5" value="6">
+      <p class="hint" style="margin-top:0">These set every join at once. Change a single join in the list above.</p>
       <label class="lab" for="fin" style="margin-top:6px">Fade in at the start <output id="fino">Off</output></label>
       <input type="range" id="fin" min="0" max="10" step="0.5" value="0">
       <label class="lab" for="fout" style="margin-top:6px">Fade out at the end <output id="fouto">3 s</output></label>
@@ -115,25 +118,19 @@ canvas{display:block;width:100%;height:96px;margin:14px 0 6px;cursor:pointer;tou
 </section>
 
 <section class="res" aria-label="Combined song">
-  <div class="rh">
-    <h2>Your combined song</h2>
-    <span class="tm" id="rt">0:00 / 0:00</span>
-  </div>
+  <div class="rh"><h2>Your combined song</h2><span class="tm" id="rt"></span></div>
   <canvas id="rc" aria-label="Waveform of the combined song, click to listen from that point"></canvas>
   <div class="rh">
-    <div class="acts">
-      <button class="pri" id="rp">Play</button>
-      <button id="hx">Hear the transition</button>
-    </div>
+    <div class="acts"><button class="pri" id="rp">Play</button></div>
     <div class="acts">
       <select id="kbps" aria-label="MP3 quality"><option value="128">MP3 128 kbps</option><option value="192" selected>MP3 192 kbps</option><option value="320">MP3 320 kbps</option></select>
       <button class="pri" id="dl">Download combined song</button>
     </div>
   </div>
   <div class="prog" id="pg"><i></i></div>
-  <p id="msg" role="status" aria-live="polite">Preparing two demo loops so you can try it…</p>
+  <p id="msg" role="status" aria-live="polite">Preparing three demo loops so you can try it…</p>
 </section>
-<p class="hint">The two demo loops are generated in your browser. Choose your own songs with the buttons above or drop audio files onto a song card.</p>
+<p class="hint">The three demo loops are generated in your browser. Remove them and add your own songs.</p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" async></script>
@@ -143,70 +140,105 @@ const $=s=>document.querySelector(s);
 const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const say=m=>{$('#msg').textContent=m};
-const MODES=[['join','One after the other'],['layer','Play on top of each other']];
+const COL=['#ff4f3a','#2c5cff','#e08a00','#12a06a','#9b4dff','#e5368f'];
 const FX=[
-  ['power','Smooth crossfade','Song 1 fades out while song 2 fades in, keeping the loudness even through the blend.'],
+  ['power','Smooth crossfade','One song fades out while the next fades in, keeping the loudness even.'],
   ['linear','Linear crossfade','A straight-line blend. Slightly quieter in the middle, good for quiet songs.'],
-  ['filter','Filter sweep','Song 1 gets more and more muffled as song 2 rises, like a club DJ transition.'],
-  ['echo','Echo out','Song 1 turns into a fading echo that rings over the start of song 2.'],
-  ['dip','Dip to silence','Song 1 fades all the way out, then song 2 fades in. No overlap.']
+  ['filter','Filter sweep','The outgoing song gets more and more muffled as the next one rises.'],
+  ['echo','Echo out','The outgoing song turns into a fading echo that rings over the next one.'],
+  ['dip','Dip to silence','The song fades all the way out, then the next fades in. No overlap.']
 ];
-const S=[{n:1,c:'var(--a)'},{n:2,c:'var(--b)'}].map(s=>Object.assign(s,{buf:null,name:'',a:0,b:0,vol:1,peaks:null}));
-const st={mode:'join',fx:'power',xf:6,off:0,fin:0,fout:3,res:null,peaks:null,stale:true,rpos:0,busy:false};
+const fxName=v=>FX.find(f=>f[0]===v)[1];
+const songs=[];let uid=0;
+const st={fx:'power',len:6,fin:0,fout:3,res:null,peaks:null,stale:true,rpos:0,busy:false,plan:null};
 let ctx=null;
 const ensureCtx=()=>{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx};
 const dlP=window.claude&&claude.use?claude.use('downloads').catch(()=>null):Promise.resolve(undefined);
+const byId=id=>songs.find(s=>s.id==id);
+const col=s=>COL[songs.indexOf(s)%COL.length];
 
-/* songs UI */
-$('#songs').innerHTML=S.map(s=>`<section class="song" id="song${s.n}" style="--c:${s.c}" aria-label="Song ${s.n}">
-  <div class="sh"><span class="num">${s.n}</span><div class="st"><strong class="nm">No song chosen</strong><span class="tm len">0:00</span></div>
-  <label class="btn">Choose song<input type="file" accept="audio/*" hidden class="file"></label></div>
-  <canvas aria-label="Waveform of song ${s.n}. The bright part is what will be used"></canvas>
-  <div class="knobs">
-    <label><span class="lab">Start <output data-o="a">0:00</output></span><input type="range" data-k="a" min="0" max="1" step="0.1" value="0"></label>
-    <label><span class="lab">End <output data-o="b">0:00</output></span><input type="range" data-k="b" min="0" max="1" step="0.1" value="1"></label>
-    <label><span class="lab">Volume <output data-o="vol">100%</output></span><input type="range" data-k="vol" min="0" max="1.5" step="0.01" value="1"></label>
-  </div>
-  <div class="row"><button class="pv">Preview</button><button class="pe">${s.n===1?'Preview the ending':'Preview the opening'}</button></div>
-</section>`).join('');
-
-S.forEach(s=>{
-  s.el=$('#song'+s.n);const q=x=>s.el.querySelector(x);
-  Object.assign(s,{cv:q('canvas'),$nm:q('.nm'),$len:q('.len'),ra:q('[data-k=a]'),rb:q('[data-k=b]'),$pv:q('.pv'),$pe:q('.pe')});
-  s.el.querySelectorAll('input[type=range]').forEach(r=>r.oninput=()=>{
-    const k=r.dataset.k,v=+r.value;
-    if(k==='a')s.a=Math.min(v,s.b-1);else if(k==='b')s.b=Math.max(v,s.a+1);else s.vol=v;
-    syncSong(s);changed();
+/* plan: where each song sits on the timeline */
+function plan(){
+  const segs=[];let end=0;
+  songs.forEach((s,i)=>{
+    const L=Math.max(0,s.b-s.a);let start=0,X=0,d=0;
+    if(i>0){
+      const p=segs[i-1],room=Math.max(0,p.L-p.inLen-0.02);
+      if(s.fx==='dip'){d=Math.max(0,Math.min(s.len,room,L/2));start=end}
+      else{X=Math.max(0,Math.min(s.len,room,L-0.02));start=end-X}
+    }
+    const g={s,i,L,start,X,d,inLen:s.fx==='dip'?d:X,end:start+L};
+    g.join=i?(s.fx==='dip'?start-d:start):0;g.mid=i?(s.fx==='dip'?start:start+X/2):0;
+    segs.push(g);end=g.end;
   });
-  q('.file').onchange=async e=>{if(e.target.files[0])await loadFile(s,e.target.files[0]);e.target.value=''};
-  s.el.addEventListener('dragover',e=>{e.preventDefault();s.el.style.outline='3px dashed var(--ink)'});
-  s.el.addEventListener('dragleave',()=>s.el.style.outline='');
-  s.el.addEventListener('drop',e=>{e.preventDefault();s.el.style.outline='';const f=e.dataTransfer.files[0];if(f)loadFile(s,f)});
-  s.$pv.onclick=()=>P.who===s.n+'a'?stop():play(s.n+'a',s.buf,s.a,s.b-s.a,s.vol);
-  s.$pe.onclick=()=>{if(P.who===s.n+'e')return stop();const len=Math.min(10,s.b-s.a);play(s.n+'e',s.buf,s.n===1?s.b-len:s.a,len,s.vol)};
-  s.cv.addEventListener('pointerdown',e=>{if(!s.buf)return;const r=s.cv.getBoundingClientRect(),t=(e.clientX-r.left)/r.width*s.buf.duration;play(s.n+'a',s.buf,t,Math.max(0.1,s.buf.duration-t),s.vol)});
-});
-addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>e.preventDefault());
+  return{segs,total:end};
+}
 
+/* song list */
+function renderList(){
+  stop();
+  $('#songs').innerHTML=songs.length?songs.map((s,i)=>(i?`<div class="jn" data-id="${s.id}">
+    <span class="jl">${i} into ${i+1}</span>
+    <select data-k="fx" aria-label="Transition from song ${i} into song ${i+1}">${FX.map(([v,l])=>`<option value="${v}"${v===s.fx?' selected':''}>${l}</option>`).join('')}</select>
+    <label><span class="lab">Length <output data-o="len">${s.len} s</output></span><input type="range" data-k="len" min="0.5" max="20" step="0.5" value="${s.len}"></label>
+    <button data-act="hear">Hear this join</button></div>`:'')+
+    `<section class="song" data-id="${s.id}" style="--c:${col(s)}" aria-label="Song ${i+1}">
+    <div class="sh"><span class="num">${i+1}</span><div class="st"><strong class="nm">${esc(s.name)}</strong><span class="tm len"></span></div>
+    <div class="tools"><button data-act="up" aria-label="Move up"${i?'':' disabled'}>↑</button><button data-act="down" aria-label="Move down"${i<songs.length-1?'':' disabled'}>↓</button><button data-act="rm">Remove</button></div></div>
+    <div class="body"><canvas aria-label="Waveform of song ${i+1}, the bright part is used"></canvas>
+    <div><div class="knobs">
+      <label><span class="lab">Start <output data-o="a"></output></span><input type="range" data-k="a" min="0" max="${s.buf.duration}" step="0.1" value="${s.a}"></label>
+      <label><span class="lab">End <output data-o="b"></output></span><input type="range" data-k="b" min="0" max="${s.buf.duration}" step="0.1" value="${s.b}"></label>
+      <label><span class="lab">Volume <output data-o="vol"></output></span><input type="range" data-k="vol" min="0" max="1.5" step="0.01" value="${s.vol}"></label>
+    </div><div class="row"><button data-act="pv">Preview</button><button data-act="pe">Preview the ending</button></div></div></div>
+  </section>`).join(''):'<div class="empty">No songs yet. Add two or more songs to combine them.</div>';
+  songs.forEach(s=>{s.el=$(`.song[data-id="${s.id}"]`);s.cv=s.el.querySelector('canvas');syncSong(s)});
+  changed();
+}
 function syncSong(s){
-  const d=s.buf?s.buf.duration:1;
-  s.ra.max=s.rb.max=d;s.ra.value=s.a;s.rb.value=s.b;
-  s.el.querySelector('[data-o=a]').textContent=fmt(s.a);
-  s.el.querySelector('[data-o=b]').textContent=fmt(s.b);
-  s.el.querySelector('[data-o=vol]').textContent=Math.round(s.vol*100)+'%';
-  s.$nm.textContent=s.name||'No song chosen';
-  s.$len.textContent=s.buf?'Using '+fmt(s.b-s.a)+' of '+fmt(d):'0:00';
+  const q=x=>s.el.querySelector(x);
+  q('[data-o=a]').textContent=fmt(s.a);q('[data-o=b]').textContent=fmt(s.b);q('[data-o=vol]').textContent=Math.round(s.vol*100)+'%';
+  q('.len').textContent='Using '+fmt(s.b-s.a)+' of '+fmt(s.buf.duration);
 }
-function setSong(s,name,buf){
-  stop();Object.assign(s,{name,buf,a:0,b:buf.duration,peaks:peaksOf(buf)});syncSong(s);changed();
+$('#songs').addEventListener('input',e=>{
+  const r=e.target,k=r.dataset.k;if(!k)return;
+  const s=byId(r.closest('[data-id]').dataset.id),v=r.value;
+  if(k==='fx'){s.fx=v;changed();return}
+  if(k==='len'){s.len=+v;r.closest('.jn').querySelector('[data-o=len]').textContent=v+' s';changed();return}
+  if(k==='a'){s.a=Math.min(+v,s.b-1);r.value=s.a}else if(k==='b'){s.b=Math.max(+v,s.a+1);r.value=s.b}else s.vol=+v;
+  syncSong(s);changed();
+});
+$('#songs').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  const s=byId(b.closest('[data-id]').dataset.id),i=songs.indexOf(s),a=b.dataset.act;
+  if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;songs.splice(i,1);songs.splice(j,0,s);renderList();$(`.song[data-id="${s.id}"] [data-act=${a}]`)?.focus()}
+  else if(a==='rm'){songs.splice(i,1);renderList();say('Removed '+s.name+'.')}
+  else if(a==='pv')P.who===s.id+'a'?stop():play(s.id+'a',s.buf,s.a,s.b-s.a,s.vol);
+  else if(a==='pe'){if(P.who===s.id+'e')return stop();const len=Math.min(10,s.b-s.a);play(s.id+'e',s.buf,s.b-len,len,s.vol)}
+  else if(a==='hear'){if(!await fresh())return;const g=st.plan.segs[i];playRes(Math.max(0,g.join-5))}
+});
+$('#songs').addEventListener('pointerdown',e=>{
+  const cv=e.target.closest('canvas');if(!cv)return;
+  const s=byId(cv.closest('[data-id]').dataset.id),r=cv.getBoundingClientRect(),t=(e.clientX-r.left)/r.width*s.buf.duration;
+  play(s.id+'a',s.buf,t,Math.max(0.1,s.buf.duration-t),s.vol);
+});
+
+function addSong(name,buf){const s={id:++uid,name,buf,a:0,b:buf.duration,vol:1,fx:st.fx,len:st.len,peaks:peaksOf(buf)};songs.push(s);return s}
+async function addFiles(files){
+  const list=[...files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name));
+  if(!list.length)return say('Those files are not audio.');
+  let n=0;
+  for(const f of list){
+    say('Reading '+f.name+'…');
+    try{addSong(f.name.replace(/\.[^.]+$/,''),await ensureCtx().decodeAudioData(await f.arrayBuffer()));n++}
+    catch(e){say('Could not read '+f.name+'. Try an MP3, WAV, M4A or OGG file.')}
+  }
+  if(n){renderList();say('Added '+n+' song'+(n>1?'s':'')+'. You now have '+songs.length+'.')}
 }
-async function loadFile(s,f){
-  if(!(f.type.startsWith('audio/')||/\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name)))return say(f.name+' is not an audio file.');
-  say('Reading '+f.name+'…');
-  try{const buf=await ensureCtx().decodeAudioData(await f.arrayBuffer());setSong(s,f.name.replace(/\.[^.]+$/,''),buf);say('Song '+s.n+' is ready.')}
-  catch(e){say('Could not read '+f.name+'. Try an MP3, WAV, M4A or OGG file.')}
-}
+$('#add').onchange=async e=>{await addFiles(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)});
+
 function peaksOf(buf,n=1000){
   const ch=buf.getChannelData(0),step=Math.max(1,Math.floor(ch.length/n)),out=new Float32Array(n);let max=0;
   for(let i=0;i<n;i++){let m=0;const s=i*step;for(let j=s;j<s+step&&j<ch.length;j+=4){const v=Math.abs(ch[j]);if(v>m)m=v}out[i]=m;if(m>max)max=m}
@@ -214,82 +246,69 @@ function peaksOf(buf,n=1000){
   return out;
 }
 
-/* settings */
-const chips=(id,list,name,cur)=>$(id).innerHTML=list.map(([v,l])=>`<label class="chip"><input type="radio" name="${name}" value="${v}"${v===cur?' checked':''}><span>${l}</span></label>`).join('');
-chips('#mode',MODES,'mode',st.mode);chips('#fx',FX,'fx',st.fx);
-$('#mode').onchange=e=>{st.mode=e.target.value;changed()};
-$('#fx').onchange=e=>{st.fx=e.target.value;changed()};
+/* global settings */
+$('#fx').innerHTML=FX.map(([v,l])=>`<label class="chip"><input type="radio" name="fx" value="${v}"${v===st.fx?' checked':''}><span>${l}</span></label>`).join('');
+const hint=()=>{$('#fxhint').textContent=FX.find(f=>f[0]===st.fx)[2]};hint();
+$('#fx').onchange=e=>{st.fx=e.target.value;hint();songs.forEach(s=>s.fx=st.fx);renderList()};
+$('#len').oninput=e=>{st.len=+e.target.value;$('#leno').textContent=st.len+' s';songs.forEach(s=>s.len=st.len);
+  document.querySelectorAll('.jn [data-k=len]').forEach(r=>{r.value=st.len;r.closest('.jn').querySelector('[data-o=len]').textContent=st.len+' s'});changed()};
 const secs=v=>v?v+' s':'Off';
-$('#xf').oninput=e=>{st.xf=+e.target.value;changed()};
-$('#off').oninput=e=>{st.off=+e.target.value;changed()};
-$('#fin').oninput=e=>{st.fin=+e.target.value;changed()};
-$('#fout').oninput=e=>{st.fout=+e.target.value;changed()};
+$('#fin').oninput=e=>{st.fin=+e.target.value;$('#fino').textContent=secs(st.fin);changed()};
+$('#fout').oninput=e=>{st.fout=+e.target.value;$('#fouto').textContent=secs(st.fout);changed()};
 
-function plan(){
-  const L1=Math.max(0,S[0].b-S[0].a),L2=Math.max(0,S[1].b-S[1].a);
-  if(st.mode==='layer'){const t2=Math.min(st.off,L1);return{L1,L2,t2,X:0,total:Math.max(L1,t2+L2)}}
-  if(st.fx==='dip'){const d=Math.min(st.xf,L1,L2);return{L1,L2,t2:L1,X:0,d,total:L1+L2}}
-  const X=Math.min(st.xf,L1,L2);return{L1,L2,t2:L1-X,X,total:L1-X+L2};
-}
 function changed(){
-  stop();st.stale=true;
-  const p=plan(),T=p.total||1,pc=v=>v/T*100+'%',join=st.mode==='join';
-  $('#fxl').hidden=$('#fx').hidden=$('#fxhint').hidden=$('#xfw').hidden=!join;$('#offw').hidden=join;
-  $('#off').max=Math.max(1,Math.floor(p.L1));
-  $('#xfo').textContent=st.xf+' s';$('#offo').textContent=fmt(st.off);$('#fino').textContent=secs(st.fin);$('#fouto').textContent=secs(st.fout);
-  $('#fxhint').textContent=FX.find(f=>f[0]===st.fx)[2];
-  const b1=$('#bar1'),b2=$('#bar2');
-  b1.style.left='0';b1.style.width=pc(p.L1);b1.textContent=S[0].name||'Song 1';
-  b2.style.left=pc(p.t2);b2.style.width=pc(p.L2);b2.textContent=S[1].name||'Song 2';
-  let o0=p.t2,o1=p.t2+p.X,lab=p.X?'Crossfade '+fmt(p.X).replace(/^0:0?/,'')+' s':'';
-  if(st.mode==='layer'){o0=p.t2;o1=Math.min(p.L1,p.t2+p.L2);lab='Both playing for '+fmt(o1-o0)}
-  if(join&&st.fx==='dip'){o0=p.L1-p.d;o1=p.L1+p.d;lab='Dip to silence'}
-  const ov=$('#ov');ov.hidden=!(o1>o0);ov.style.left=pc(o0);ov.style.width=pc(o1-o0);
-  const ovl=$('#ovl');ovl.textContent=lab;ovl.style.left='50%';
+  stop();st.stale=true;st.gen=(st.gen||0)+1;
+  const p=plan(),T=p.total||1,pc=v=>v/T*100+'%';
+  $('#lanes').innerHTML=p.segs.map(g=>`<i style="left:${pc(g.start)};width:${pc(g.L)};top:${g.i%2?66:0}px;background:${col(g.s)}" title="${esc(g.s.name)}">${g.i+1}. ${esc(g.s.name)}</i>`).join('')+
+    p.segs.filter(g=>g.i&&(g.X||g.d)).map(g=>{const a=g.s.fx==='dip'?g.start-g.d:g.start,w=g.s.fx==='dip'?2*g.d:g.X;
+      return`<b style="left:${pc(a)};width:${pc(w)}" title="${fxName(g.s.fx)}, ${(g.X||g.d)} s"></b>`}).join('')+'<div id="ph"></div>';
   $('#tot').textContent=$('#tot2').textContent=fmt(p.total);
+  $('#cnt').textContent=songs.length===1?'1 song':songs.length+' songs, combined length';
   ui();
 }
 
 /* render */
 async function combine(){
-  if(!S[0].buf||!S[1].buf){say('Choose both songs first.');return false}
+  if(songs.length<2){say('Add at least two songs to combine.');return false}
   const p=plan();if(p.total<0.5){say('The trimmed songs are too short.');return false}
-  st.busy=true;ui();say('Combining…');
-  const sr=44100,oc=new OfflineAudioContext(2,Math.ceil(p.total*sr),sr);
+  const gen=st.gen;st.busy=true;ui();say('Combining '+songs.length+' songs…');
+  let oc;
+  try{oc=new OfflineAudioContext(2,Math.ceil(p.total*44100),44100)}catch(e){st.busy=false;ui();say('The combined song is too long for this browser. Trim or remove a song.');return false}
   const out=oc.createGain(),lim=oc.createDynamicsCompressor();
   lim.threshold.value=-1;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.1;
   out.connect(lim).connect(oc.destination);
   if(st.fin>0){out.gain.setValueAtTime(0,0);out.gain.linearRampToValueAtTime(1,Math.min(st.fin,p.total))}
   if(st.fout>0){const t=Math.max(st.fin,p.total-st.fout);out.gain.setValueAtTime(1,t);out.gain.linearRampToValueAtTime(0,p.total)}
-  const mk=(s,t0)=>{const src=oc.createBufferSource(),f=oc.createBiquadFilter(),g=oc.createGain();src.buffer=s.buf;f.type='lowpass';f.frequency.value=20000;g.gain.value=s.vol;src.connect(f).connect(g).connect(out);src.start(t0,s.a,s.b-s.a);return{f,g}};
-  const n1=mk(S[0],0),n2=mk(S[1],p.t2);
-  const curve=(up,vol)=>{const N=512,a=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1),y=up?x:1-x;a[i]=(st.fx==='linear'?y:Math.sin(y*Math.PI/2))*vol}return a};
-  if(st.mode==='join'){
-    if(st.fx==='dip'){
-      if(p.d>0){n1.g.gain.setValueCurveAtTime(curve(false,S[0].vol),p.L1-p.d,p.d);n2.g.gain.setValueAtTime(0,0);n2.g.gain.setValueCurveAtTime(curve(true,S[1].vol),p.t2,p.d)}
-    }else if(p.X>0){
-      const t=p.t2,X=p.X;
-      n1.g.gain.setValueCurveAtTime(curve(false,S[0].vol),t,X);
-      n2.g.gain.setValueAtTime(0,0);n2.g.gain.setValueCurveAtTime(curve(true,S[1].vol),t,X);
-      if(st.fx==='filter'){n1.f.frequency.setValueAtTime(20000,t);n1.f.frequency.exponentialRampToValueAtTime(150,t+X)}
-      if(st.fx==='echo'){
-        const send=oc.createGain(),dl=oc.createDelay(2),fb=oc.createGain();
-        dl.delayTime.value=0.375;fb.gain.value=0.5;
-        send.gain.setValueAtTime(0,0);send.gain.setValueAtTime(0,t);send.gain.linearRampToValueAtTime(0.7*S[0].vol,t+X*0.6);send.gain.linearRampToValueAtTime(0,t+X);
-        n1.f.connect(send).connect(dl);dl.connect(fb).connect(dl);dl.connect(out);
-      }
+  const curve=(up,vol,fx)=>{const N=512,a=new Float32Array(N);for(let i=0;i<N;i++){const x=i/(N-1),y=up?x:1-x;a[i]=(fx==='linear'?y:Math.sin(y*Math.PI/2))*vol}return a};
+  p.segs.forEach((g,i)=>{
+    const s=g.s,src=oc.createBufferSource(),f=oc.createBiquadFilter(),gn=oc.createGain();
+    src.buffer=s.buf;f.type='lowpass';f.frequency.value=20000;gn.gain.value=s.vol;
+    src.connect(f).connect(gn).connect(out);src.start(g.start,s.a,g.L);
+    if(g.inLen>0){gn.gain.setValueAtTime(0,0);gn.gain.setValueCurveAtTime(curve(true,s.vol,s.fx),g.start,g.inLen)}
+    const n=p.segs[i+1];if(!n)return;
+    const fx=n.s.fx;
+    if(fx==='dip'){if(n.d>0)gn.gain.setValueCurveAtTime(curve(false,s.vol,fx),g.end-n.d,n.d);return}
+    if(!(n.X>0))return;
+    const t=n.start,X=n.X;
+    gn.gain.setValueCurveAtTime(curve(false,s.vol,fx),t,X);
+    if(fx==='filter'){f.frequency.setValueAtTime(20000,t);f.frequency.exponentialRampToValueAtTime(150,t+X)}
+    if(fx==='echo'){
+      const send=oc.createGain(),dl=oc.createDelay(2),fb=oc.createGain();
+      dl.delayTime.value=0.375;fb.gain.value=0.5;
+      send.gain.setValueAtTime(0,0);send.gain.setValueAtTime(0,t);send.gain.linearRampToValueAtTime(0.7*s.vol,t+X*0.6);send.gain.linearRampToValueAtTime(0,t+X);
+      f.connect(send).connect(dl);dl.connect(fb).connect(dl);dl.connect(out);
     }
-  }
+  });
   try{st.res=await oc.startRendering()}catch(e){st.busy=false;ui();say('Could not combine these songs in this browser.');return false}
+  if(gen!==st.gen){st.busy=false;ui();return combine()}
   st.peaks=peaksOf(st.res,1400);st.stale=false;st.busy=false;st.rpos=0;st.plan=p;
-  say('Done. Your combined song is '+fmt(p.total)+' long.');ui();return true;
+  say('Done. '+songs.length+' songs combined into '+fmt(p.total)+'.');ui();return true;
 }
-const fresh=async()=>!st.stale&&st.res||await combine();
+const fresh=async()=>(!st.stale&&st.res)||await combine();
 
 /* playback */
 const P={src:null,who:null,t0:0,off:0};
 function play(who,buf,from,len,vol){
-  if(!buf)return say('Choose a song first.');
   stop();ensureCtx();
   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buf;g.gain.value=vol;s.connect(g).connect(ctx.destination);
   s.start(0,Math.max(0,from),len);Object.assign(P,{src:s,who,t0:ctx.currentTime,off:Math.max(0,from)});
@@ -299,17 +318,16 @@ function stop(){if(P.src){if(P.who==='r')st.rpos=ppos();const s=P.src;P.src=null
 const ppos=()=>P.src?P.off+(ctx.currentTime-P.t0):0;
 async function playRes(from){if(!await fresh())return;play('r',st.res,from,undefined,1)}
 $('#rp').onclick=()=>P.who==='r'?stop():playRes(st.stale?0:st.rpos);
-$('#hx').onclick=async()=>{if(!await fresh())return;const p=st.plan;playRes(Math.max(0,(st.mode==='layer'?p.t2:st.fx==='dip'?p.L1-p.d:p.t2)-5))};
-$('#rc').addEventListener('pointerdown',async e=>{if(!st.res||st.stale)return;const r=$('#rc').getBoundingClientRect();playRes((e.clientX-r.left)/r.width*st.res.duration)});
+$('#rc').addEventListener('pointerdown',e=>{if(!st.res||st.stale)return;const r=$('#rc').getBoundingClientRect();playRes((e.clientX-r.left)/r.width*st.res.duration)});
 
 function ui(){
-  S.forEach(s=>{s.$pv.textContent=P.who===s.n+'a'?'Stop':'Preview';s.$pe.textContent=P.who===s.n+'e'?'Stop':(s.n===1?'Preview the ending':'Preview the opening')});
+  songs.forEach(s=>{if(!s.el)return;const q=x=>s.el.querySelector(x);q('[data-act=pv]').textContent=P.who===s.id+'a'?'Stop':'Preview';q('[data-act=pe]').textContent=P.who===s.id+'e'?'Stop':'Preview the ending'});
   $('#rp').textContent=P.who==='r'?'Pause':'Play';
-  ['#rp','#hx','#dl'].forEach(i=>$(i).disabled=st.busy);
+  ['#rp','#dl'].forEach(i=>$(i).disabled=st.busy||songs.length<2);
 }
 
 /* drawing */
-function draw(cv,peaks,col,a0,a1,pos){
+function draw(cv,peaks,colr,a0,a1,pos){
   const w=cv.clientWidth,h=cv.clientHeight,r=devicePixelRatio||1;if(!w)return;
   if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
   const g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
@@ -317,30 +335,28 @@ function draw(cv,peaks,col,a0,a1,pos){
   if(!peaks){g.fillStyle=ink;g.globalAlpha=.2;g.fillRect(0,h/2-1,w,2);g.globalAlpha=1;return}
   const n=Math.floor(w/3);
   for(let i=0;i<n;i++){
-    const x=i/n,c=typeof col==='function'?col(x):col,v=peaks[Math.floor(x*peaks.length)],bh=Math.max(2,v*h*0.92);
-    g.globalAlpha=x>=a0&&x<=a1?1:.22;g.fillStyle=c;g.fillRect(i*3,(h-bh)/2,2,bh);
+    const x=i/n,v=peaks[Math.floor(x*peaks.length)],bh=Math.max(2,v*h*0.92);
+    g.globalAlpha=x>=a0&&x<=a1?1:.22;g.fillStyle=typeof colr==='function'?colr(x):colr;g.fillRect(i*3,(h-bh)/2,2,bh);
   }
   g.globalAlpha=1;
   if(pos!=null){g.fillStyle=ink;g.fillRect(Math.min(w-2,pos*w),0,2,h)}
 }
 function loop(){
-  S.forEach(s=>{const d=s.buf?s.buf.duration:1,mine=P.who&&P.who[0]==s.n;draw(s.cv,s.peaks,getComputedStyle(s.el).getPropertyValue('--c').trim(),s.a/d,s.b/d,mine?ppos()/d:null)});
-  const res=st.res,T=res?res.duration:0,p=st.plan;
-  const ca=getComputedStyle(document.documentElement).getPropertyValue('--a').trim(),cb=getComputedStyle(document.documentElement).getPropertyValue('--b').trim();
-  const split=p&&T?(st.mode==='layer'?p.L1:p.t2+p.X/2)/T:1;
+  songs.forEach(s=>{if(!s.cv)return;const d=s.buf.duration,mine=P.who&&P.who.slice(0,-1)==s.id;draw(s.cv,s.peaks,col(s),s.a/d,s.b/d,mine?ppos()/d:null)});
+  const res=st.res,T=res?res.duration:0,p=st.plan,live=!st.stale&&T;
   const rp=P.who==='r'?ppos():st.rpos;
-  draw($('#rc'),st.stale?null:st.peaks,x=>x<split?ca:cb,0,1,!st.stale&&T?rp/T:null);
-  $('#rt').textContent=st.stale?(S[0].buf&&S[1].buf?'Settings changed. Play or download to update.':''):fmt(rp)+' / '+fmt(T);
-  $('#rt').classList.toggle('stale',st.stale&&!!(S[0].buf&&S[1].buf));
-  const ph=$('#ph');ph.style.display=P.who==='r'&&T?'block':'none';if(T)ph.style.left=rp/T*100+'%';
+  draw($('#rc'),live?st.peaks:null,x=>{const t=x*T;let k=0;p.segs.forEach((g,i)=>{if(t>=g.mid)k=i});return col(p.segs[k].s)||COL[k%COL.length]},0,1,live?rp/T:null);
+  $('#rt').textContent=live?fmt(rp)+' / '+fmt(T):(songs.length>1?'Changed. Play or download to update.':'');
+  $('#rt').classList.toggle('stale',!live&&songs.length>1);
+  const ph=$('#ph');if(ph){ph.style.display=P.who==='r'&&T?'block':'none';if(T)ph.style.left=rp/T*100+'%'}
   requestAnimationFrame(loop);
 }
 
 /* export */
 function toWav(buf){
-  const ch=2,n=buf.length,sr=buf.sampleRate,v=new DataView(new ArrayBuffer(44+n*4));
+  const n=buf.length,sr=buf.sampleRate,v=new DataView(new ArrayBuffer(44+n*4));
   const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
-  w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);
+  w(0,'RIFF');v.setUint32(4,36+n*4,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
   v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*4,true);
   const L=buf.getChannelData(0),R=buf.getChannelData(1);
   for(let i=0,o=44;i<n;i++,o+=4){v.setInt16(o,Math.max(-1,Math.min(1,L[i]))*32767,true);v.setInt16(o+2,Math.max(-1,Math.min(1,R[i]))*32767,true)}
@@ -361,10 +377,9 @@ $('#dl').onclick=async()=>{
   if(!await fresh())return;
   const dl=await dlP;
   if(dl===null)return say('Downloads are not available in this view. Open the page in claude.ai in a browser to save your song.');
-  const base=((S[0].name||'Song 1')+' + '+(S[1].name||'Song 2')).replace(/[\\/:*?"<>|]+/g,'').slice(0,150);
-  let blob,ext;
+  const base=(songs.length===2?songs[0].name+' + '+songs[1].name:songs[0].name+' and '+(songs.length-1)+' more').replace(/[\\/:*?"<>|]+/g,'').slice(0,150);
+  let blob,ext;const pg=$('#pg');
   st.busy=true;ui();
-  const pg=$('#pg');
   try{
     if(window.lamejs){
       pg.style.visibility='visible';
@@ -402,13 +417,13 @@ async function synth(bpm,root,minor,bright,secs){
   return oc.startRendering();
 }
 
-S.forEach(syncSong);changed();loop();
+renderList();loop();
 (async()=>{
   try{
-    setSong(S[0],'Demo loop: neon drift',await synth(120,57,true,1300,32));
-    setSong(S[1],'Demo loop: harbour lights',await synth(124,60,false,2400,32));
-    await combine();
-  }catch(e){say('Choose two songs to get started.')}
+    for(const [n,bpm,root,mi,br] of [['Demo loop: neon drift',120,57,true,1300],['Demo loop: harbour lights',124,60,false,2400],['Demo loop: late train',118,55,true,900]])
+      addSong(n,await synth(bpm,root,mi,br,28));
+    renderList();await combine();
+  }catch(e){say('Add two or more songs to get started.')}
 })();
 }
 </script>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Song combiner</title>
-<meta name="claude:search" content="A tool that joins several songs into one audio file in the browser. Add as many songs as you like, put them in order, trim where each starts and ends, set their volumes, and pick how each one blends into the next: smooth crossfade, linear fade, filter sweep, echo out or dip to silence. Preview the combined track and each transition, then download it as an MP3. Works like an audio joiner, song merger or mixtape maker with a timeline view.">
+<meta name="claude:search" content="A tool that joins several songs into one audio file in the browser. Add as many songs as you like, put them in order, trim where each starts and ends, set their volumes, and pick how each one blends into the next: smooth crossfade, linear fade, filter sweep, echo out, dip to silence, or overlay them so two songs play at the same time, like a voice over background music or a mashup. Preview the combined track and each transition, then download it as an MP3. Works like an audio joiner, song merger or mixtape maker with a timeline view.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -30,7 +30,7 @@ output,.tm{font-variant-numeric:tabular-nums}
 .tl{background:var(--card);border-radius:18px;padding:20px 20px 14px}
 .tlh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline;margin-bottom:14px}
 .tlh strong{font-size:26px;font-weight:800}
-.lanes{position:relative;height:122px}
+.lanes{position:relative;height:122px;transition:height .25s}
 .lanes i{position:absolute;height:56px;border-radius:10px;display:flex;align-items:center;padding:0 12px;color:#fff;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:left .25s,width .25s}
 .lanes b{position:absolute;top:-6px;bottom:-6px;border:2px dashed var(--ink);border-radius:12px;pointer-events:none;transition:left .25s,width .25s}
 #ph{position:absolute;top:-10px;bottom:-10px;width:2px;background:var(--ink);display:none}
@@ -84,7 +84,7 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
 <body>
 <main>
 <h1>Combine songs</h1>
-<p class="sub">Add as many songs as you like, put them in order, trim them and choose how each one blends into the next. Then download the whole thing as one MP3. Everything happens in your browser; your files never leave your device.</p>
+<p class="sub">Add as many songs as you like, put them in order, trim them and choose how each one blends into the next, or overlay them so they play at the same time. Then download the whole thing as one MP3. Everything happens in your browser; your files never leave your device.</p>
 
 <section class="tl" aria-label="Timeline of the combined song">
   <div class="tlh"><span class="tm" id="cnt">Combined length</span><strong id="tot">0:00</strong></div>
@@ -106,8 +106,8 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
       <p class="hint" id="fxhint"></p>
     </div>
     <div>
-      <label class="lab" for="len">Transition length <output id="leno">6 s</output></label>
-      <input type="range" id="len" min="0.5" max="20" step="0.5" value="6">
+      <div id="lenw"><label class="lab" for="len">Transition length <output id="leno">6 s</output></label>
+      <input type="range" id="len" min="0.5" max="20" step="0.5" value="6"></div>
       <p class="hint" style="margin-top:0">These set every join at once. Change a single join in the list above.</p>
       <label class="lab" for="fin" style="margin-top:6px">Fade in at the start <output id="fino">Off</output></label>
       <input type="range" id="fin" min="0" max="10" step="0.5" value="0">
@@ -146,7 +146,8 @@ const FX=[
   ['linear','Linear crossfade','A straight-line blend. Slightly quieter in the middle, good for quiet songs.'],
   ['filter','Filter sweep','The outgoing song gets more and more muffled as the next one rises.'],
   ['echo','Echo out','The outgoing song turns into a fading echo that rings over the next one.'],
-  ['dip','Dip to silence','The song fades all the way out, then the next fades in. No overlap.']
+  ['dip','Dip to silence','The song fades all the way out, then the next fades in. No overlap.'],
+  ['overlay','Overlay','Both songs play at the same time. The next song comes in at the point you choose while the previous one keeps playing. Lower a song\'s volume to tuck it underneath.']
 ];
 const fxName=v=>FX.find(f=>f[0]===v)[1];
 const songs=[];let uid=0;
@@ -164,12 +165,13 @@ function plan(){
     const L=Math.max(0,s.b-s.a);let start=0,X=0,d=0;
     if(i>0){
       const p=segs[i-1],room=Math.max(0,p.L-p.inLen-0.02);
-      if(s.fx==='dip'){d=Math.max(0,Math.min(s.len,room,L/2));start=end}
-      else{X=Math.max(0,Math.min(s.len,room,L-0.02));start=end-X}
+      if(s.fx==='overlay'){start=p.start+Math.min(s.off,p.L)}
+      else if(s.fx==='dip'){d=Math.max(0,Math.min(s.len,room,L/2));start=p.end}
+      else{X=Math.max(0,Math.min(s.len,room,L-0.02));start=p.end-X}
     }
     const g={s,i,L,start,X,d,inLen:s.fx==='dip'?d:X,end:start+L};
     g.join=i?(s.fx==='dip'?start-d:start):0;g.mid=i?(s.fx==='dip'?start:start+X/2):0;
-    segs.push(g);end=g.end;
+    segs.push(g);end=Math.max(end,g.end);
   });
   return{segs,total:end};
 }
@@ -180,7 +182,8 @@ function renderList(){
   $('#songs').innerHTML=songs.length?songs.map((s,i)=>(i?`<div class="jn" data-id="${s.id}">
     <span class="jl">${i} into ${i+1}</span>
     <select data-k="fx" aria-label="Transition from song ${i} into song ${i+1}">${FX.map(([v,l])=>`<option value="${v}"${v===s.fx?' selected':''}>${l}</option>`).join('')}</select>
-    <label><span class="lab">Length <output data-o="len">${s.len} s</output></span><input type="range" data-k="len" min="0.5" max="20" step="0.5" value="${s.len}"></label>
+    ${s.fx==='overlay'?`<label><span class="lab">Comes in at <output data-o="off">${fmt(s.off)}</output></span><input type="range" data-k="off" min="0" max="${Math.max(1,songs[i-1].b-songs[i-1].a)}" step="0.5" value="${s.off}"></label><span class="tm">into song ${i}</span>`
+    :`<label><span class="lab">Length <output data-o="len">${s.len} s</output></span><input type="range" data-k="len" min="0.5" max="20" step="0.5" value="${s.len}"></label>`}
     <button data-act="hear">Hear this join</button></div>`:'')+
     `<section class="song" data-id="${s.id}" style="--c:${col(s)}" aria-label="Song ${i+1}">
     <div class="sh"><span class="num">${i+1}</span><div class="st"><strong class="nm">${esc(s.name)}</strong><span class="tm len"></span></div>
@@ -203,10 +206,13 @@ function syncSong(s){
 $('#songs').addEventListener('input',e=>{
   const r=e.target,k=r.dataset.k;if(!k)return;
   const s=byId(r.closest('[data-id]').dataset.id),v=r.value;
-  if(k==='fx'){s.fx=v;changed();return}
+  if(k==='fx'){s.fx=v;renderList();return}
+  if(k==='off'){s.off=+v;r.closest('.jn').querySelector('[data-o=off]').textContent=fmt(s.off);changed();return}
   if(k==='len'){s.len=+v;r.closest('.jn').querySelector('[data-o=len]').textContent=v+' s';changed();return}
   if(k==='a'){s.a=Math.min(+v,s.b-1);r.value=s.a}else if(k==='b'){s.b=Math.max(+v,s.a+1);r.value=s.b}else s.vol=+v;
-  syncSong(s);changed();
+  syncSong(s);
+  const nx=songs[songs.indexOf(s)+1],or=nx&&$(`.jn[data-id="${nx.id}"] [data-k=off]`);if(or)or.max=Math.max(1,s.b-s.a);
+  changed();
 });
 $('#songs').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
@@ -223,7 +229,7 @@ $('#songs').addEventListener('pointerdown',e=>{
   play(s.id+'a',s.buf,t,Math.max(0.1,s.buf.duration-t),s.vol);
 });
 
-function addSong(name,buf){const s={id:++uid,name,buf,a:0,b:buf.duration,vol:1,fx:st.fx,len:st.len,peaks:peaksOf(buf)};songs.push(s);return s}
+function addSong(name,buf){const s={id:++uid,name,buf,a:0,b:buf.duration,vol:1,fx:st.fx,len:st.len,off:0,peaks:peaksOf(buf)};songs.push(s);return s}
 async function addFiles(files){
   const list=[...files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name));
   if(!list.length)return say('Those files are not audio.');
@@ -249,7 +255,7 @@ function peaksOf(buf,n=1000){
 /* global settings */
 $('#fx').innerHTML=FX.map(([v,l])=>`<label class="chip"><input type="radio" name="fx" value="${v}"${v===st.fx?' checked':''}><span>${l}</span></label>`).join('');
 const hint=()=>{$('#fxhint').textContent=FX.find(f=>f[0]===st.fx)[2]};hint();
-$('#fx').onchange=e=>{st.fx=e.target.value;hint();songs.forEach(s=>s.fx=st.fx);renderList()};
+$('#fx').onchange=e=>{st.fx=e.target.value;hint();songs.forEach(s=>{s.fx=st.fx;if(st.fx==='overlay')s.off=0});$('#lenw').hidden=st.fx==='overlay';renderList()};
 $('#len').oninput=e=>{st.len=+e.target.value;$('#leno').textContent=st.len+' s';songs.forEach(s=>s.len=st.len);
   document.querySelectorAll('.jn [data-k=len]').forEach(r=>{r.value=st.len;r.closest('.jn').querySelector('[data-o=len]').textContent=st.len+' s'});changed()};
 const secs=v=>v?v+' s':'Off';
@@ -259,8 +265,12 @@ $('#fout').oninput=e=>{st.fout=+e.target.value;$('#fouto').textContent=secs(st.f
 function changed(){
   stop();st.stale=true;st.gen=(st.gen||0)+1;
   const p=plan(),T=p.total||1,pc=v=>v/T*100+'%';
-  $('#lanes').innerHTML=p.segs.map(g=>`<i style="left:${pc(g.start)};width:${pc(g.L)};top:${g.i%2?66:0}px;background:${col(g.s)}" title="${esc(g.s.name)}">${g.i+1}. ${esc(g.s.name)}</i>`).join('')+
-    p.segs.filter(g=>g.i&&(g.X||g.d)).map(g=>{const a=g.s.fx==='dip'?g.start-g.d:g.start,w=g.s.fx==='dip'?2*g.d:g.X;
+  const ends=[];p.segs.forEach(g=>{let k=ends.findIndex(e=>e<=g.start+0.001);if(k<0)k=ends.length;ends[k]=g.end;g.lane=k});
+  $('#lanes').style.height=Math.max(2,ends.length)*66-10+'px';
+  $('#lanes').innerHTML=p.segs.map(g=>`<i style="left:${pc(g.start)};width:${pc(g.L)};top:${g.lane*66}px;background:${col(g.s)}" title="${esc(g.s.name)}">${g.i+1}. ${esc(g.s.name)}</i>`).join('')+
+    p.segs.filter(g=>g.i&&(g.X||g.d||g.s.fx==='overlay')).map(g=>{const pv=p.segs[g.i-1],ov=g.s.fx==='overlay';
+      if(ov){const e=Math.min(pv.end,g.end);if(e<=g.start)return'';return`<b style="left:${pc(g.start)};width:${pc(e-g.start)}" title="Overlay, both playing for ${fmt(e-g.start)}"></b>`}
+      const a=g.s.fx==='dip'?g.start-g.d:g.start,w=g.s.fx==='dip'?2*g.d:g.X;
       return`<b style="left:${pc(a)};width:${pc(w)}" title="${fxName(g.s.fx)}, ${(g.X||g.d)} s"></b>`}).join('')+'<div id="ph"></div>';
   $('#tot').textContent=$('#tot2').textContent=fmt(p.total);
   $('#cnt').textContent=songs.length===1?'1 song':songs.length+' songs, combined length';
@@ -287,6 +297,7 @@ async function combine(){
     if(g.inLen>0){gn.gain.setValueAtTime(0,0);gn.gain.setValueCurveAtTime(curve(true,s.vol,s.fx),g.start,g.inLen)}
     const n=p.segs[i+1];if(!n)return;
     const fx=n.s.fx;
+    if(fx==='overlay')return;
     if(fx==='dip'){if(n.d>0)gn.gain.setValueCurveAtTime(curve(false,s.vol,fx),g.end-n.d,n.d);return}
     if(!(n.X>0))return;
     const t=n.start,X=n.X;

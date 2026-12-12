@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Song combiner</title>
-<meta name="claude:search" content="A tool that joins several songs into one audio file in the browser. Add as many songs as you like, put them in order, trim where each starts and ends, set their volumes, and pick how each one blends into the next: smooth crossfade, linear fade, filter sweep, echo out, dip to silence, or overlay them so two songs play at the same time, like a voice over background music or a mashup. Preview the combined track and each transition, then download it as an MP3. Works like an audio joiner, song merger or mixtape maker with a timeline view.">
+<meta name="claude:search" content="A tool that joins several songs into one audio file in the browser. Add as many songs as you like, put them in order, trim where each starts and ends, set their volumes, and pick how each one blends into the next: smooth crossfade, linear fade, filter sweep, echo out, dip to silence, or overlay them so two songs play at the same time, like a voice over background music or a mashup. Preview the combined track and each transition, then download it as an MP3. Songs and settings are kept in the browser between visits. Works like an audio joiner, song merger or mixtape maker with a timeline view.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
@@ -78,6 +78,7 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
 .prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:12px;visibility:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--ink)}
 #msg{min-height:24px;color:var(--mut);font-size:14px;margin:10px 0 0}
+#sv{font-weight:600;color:var(--ink)}
 .stale{color:#e2412e;font-weight:600}
 [hidden]{display:none!important}
 @media(max-width:820px){.set,.body{grid-template-columns:minmax(0,1fr)}.jn{margin-left:12px}}
@@ -97,8 +98,8 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
 </section>
 
 <div class="lh">
-  <div><h2>Songs</h2><p>Drop audio files anywhere on the page to add them.</p></div>
-  <label class="btn pri">Add songs<input type="file" id="add" accept="audio/*" multiple hidden></label>
+  <div><h2>Songs</h2><p>Drop audio files anywhere on the page to add them. <span id="sv"></span></p></div>
+  <div class="acts"><button id="reset">Start over</button><label class="btn pri">Add songs<input type="file" id="add" accept="audio/*" multiple hidden></label></div>
 </div>
 <div id="songs"></div>
 
@@ -135,7 +136,7 @@ canvas{display:block;width:100%;height:84px;cursor:pointer;touch-action:none}
   <div class="prog" id="pg"><i></i></div>
   <p id="msg" role="status" aria-live="polite">Preparing three demo loops so you can try it…</p>
 </section>
-<p class="hint">The three demo loops are generated in your browser. Remove them and add your own songs.</p>
+<p class="hint">Your songs and settings are saved in this browser, so they come back when you refresh or reopen the page. They stay on this device only. The three demo loops are generated in your browser; remove them and add your own songs.</p>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" async></script>
@@ -157,6 +158,24 @@ const FX=[
 const fxName=v=>FX.find(f=>f[0]===v)[1];
 const songs=[];let uid=0;
 const st={fx:'power',len:6,fin:0,fout:3,res:null,peaks:null,stale:true,rpos:0,busy:false,plan:null};
+
+/* saving: IndexedDB in this browser */
+let idb=null,ready=false,saveT=0;
+const idbOpen=()=>new Promise(res=>{try{const q=indexedDB.open('song-combiner',1);q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('files',{keyPath:'id'});d.createObjectStore('kv')};q.onsuccess=()=>res(q.result);q.onerror=q.onblocked=()=>res(null)}catch(e){res(null)}});
+const tx=(name,mode,fn)=>new Promise((res,rej)=>{if(!idb)return res(null);try{const t=idb.transaction(name,mode),q=fn(t.objectStore(name));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)}catch(e){rej(e)}});
+const dbGet=(n,k)=>tx(n,'readonly',o=>o.get(k)),dbPut=(n,v,k)=>tx(n,'readwrite',o=>k===undefined?o.put(v):o.put(v,k)),dbDel=(n,k)=>tx(n,'readwrite',o=>o.delete(k)),dbClear=n=>tx(n,'readwrite',o=>o.clear());
+const sv=t=>{$('#sv').textContent=t};
+function saveSoon(){if(!ready||!idb)return;clearTimeout(saveT);saveT=setTimeout(saveNow,300)}
+async function saveNow(){
+  if(!ready||!idb)return;
+  const state={v:1,uid,rpos:st.rpos||0,g:{fx:st.fx,len:st.len,fin:st.fin,fout:st.fout,kbps:$('#kbps').value},
+    order:songs.map(s=>({id:s.id,a:s.a,b:s.b,vol:s.vol,fx:s.fx,len:s.len,off:s.off,ppos:s.ppos??null}))};
+  try{await dbPut('kv',state,'project');sv('Saved in this browser.')}catch(e){sv('Could not save: browser storage is full or blocked.')}
+}
+async function saveFile(s){
+  if(!idb)return;
+  try{await dbPut('files',{id:s.id,name:s.name,...s.src})}catch(e){sv('Could not save '+s.name+': browser storage is full.')}
+}
 let ctx=null;
 const ensureCtx=()=>{if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume().catch(()=>{});return ctx};
 const dlP=window.claude&&claude.use?claude.use('downloads').catch(()=>null):Promise.resolve(undefined);
@@ -224,7 +243,7 @@ $('#songs').addEventListener('click',async e=>{
   const b=e.target.closest('button[data-act]');if(!b)return;
   const s=byId(b.closest('[data-id]').dataset.id),i=songs.indexOf(s),a=b.dataset.act;
   if(a==='up'||a==='down'){const j=a==='up'?i-1:i+1;songs.splice(i,1);songs.splice(j,0,s);renderList();$(`.song[data-id="${s.id}"] [data-act=${a}]`)?.focus()}
-  else if(a==='rm'){songs.splice(i,1);renderList();say('Removed '+s.name+'.')}
+  else if(a==='rm'){songs.splice(i,1);renderList();dbDel('files',s.id).catch(()=>{});say('Removed '+s.name+'.')}
   else if(a==='pv'){if(P.who===s.id+'a')return stop();const from=s.ppos!=null&&s.ppos>=s.a&&s.ppos<s.b-0.1?s.ppos:s.a;play(s.id+'a',s.buf,from,s.b-from,s.vol)}
   else if(a==='pe'){if(P.who===s.id+'e')return stop();const len=Math.min(10,s.b-s.a);play(s.id+'e',s.buf,s.b-len,len,s.vol)}
   else if(a==='hear'){if(!await fresh())return;const g=st.plan.segs[i];playRes(Math.max(0,g.join-5))}
@@ -235,14 +254,14 @@ $('#songs').addEventListener('pointerdown',e=>{
   play(s.id+'a',s.buf,t,Math.max(0.1,s.buf.duration-t),s.vol);
 });
 
-function addSong(name,buf){const s={id:++uid,name,buf,a:0,b:buf.duration,vol:1,fx:st.fx,len:st.len,off:0,peaks:peaksOf(buf)};songs.push(s);return s}
+function addSong(name,buf,src,id){const s={id:id||++uid,name,buf,src,a:0,b:buf.duration,vol:1,fx:st.fx,len:st.len,off:0,ppos:null,peaks:peaksOf(buf)};songs.push(s);return s}
 async function addFiles(files){
   const list=[...files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name));
   if(!list.length)return say('Those files are not audio.');
   let n=0;
   for(const f of list){
     say('Reading '+f.name+'…');
-    try{addSong(f.name.replace(/\.[^.]+$/,''),await ensureCtx().decodeAudioData(await f.arrayBuffer()));n++}
+    try{const s=addSong(f.name.replace(/\.[^.]+$/,''),await ensureCtx().decodeAudioData(await f.arrayBuffer()),{blob:f});await saveFile(s);n++}
     catch(e){say('Could not read '+f.name+'. Try an MP3, WAV, M4A or OGG file.')}
   }
   if(n){renderList();say('Added '+n+' song'+(n>1?'s':'')+'. You now have '+songs.length+'.')}
@@ -265,11 +284,29 @@ $('#fx').onchange=e=>{st.fx=e.target.value;hint();songs.forEach(s=>{s.fx=st.fx;i
 $('#len').oninput=e=>{st.len=+e.target.value;$('#leno').textContent=st.len+' s';songs.forEach(s=>s.len=st.len);
   document.querySelectorAll('.jn [data-k=len]').forEach(r=>{r.value=st.len;r.closest('.jn').querySelector('[data-o=len]').textContent=st.len+' s'});changed()};
 const secs=v=>v?v+' s':'Off';
+$('#kbps').onchange=saveSoon;
+let armed=0;
+$('#reset').onclick=async()=>{
+  const b=$('#reset');
+  if(!armed){armed=setTimeout(()=>{armed=0;b.textContent='Start over'},4000);b.textContent='Press again to remove all songs';return}
+  clearTimeout(armed);armed=0;b.textContent='Start over';
+  stop();songs.length=0;st.res=null;st.rpos=0;
+  try{await dbClear('files')}catch(e){}
+  renderList();say('Cleared. Add songs to start a new combination.');
+};
+function applyGlobals(g){
+  Object.assign(st,{fx:g.fx,len:g.len,fin:g.fin,fout:g.fout});
+  const c=$(`#fx input[value="${st.fx}"]`);if(c)c.checked=true;hint();$('#lenw').hidden=st.fx==='overlay';
+  $('#len').value=st.len;$('#leno').textContent=st.len+' s';
+  $('#fin').value=st.fin;$('#fino').textContent=secs(st.fin);
+  $('#fout').value=st.fout;$('#fouto').textContent=secs(st.fout);
+  if(g.kbps)$('#kbps').value=g.kbps;
+}
 $('#fin').oninput=e=>{st.fin=+e.target.value;$('#fino').textContent=secs(st.fin);changed()};
 $('#fout').oninput=e=>{st.fout=+e.target.value;$('#fouto').textContent=secs(st.fout);changed()};
 
 function changed(){
-  stop();st.stale=true;st.gen=(st.gen||0)+1;
+  stop();st.stale=true;st.gen=(st.gen||0)+1;saveSoon();
   const p=plan(),T=p.total||1,pc=v=>v/T*100+'%';
   const ends=[];p.segs.forEach(g=>{let k=ends.findIndex(e=>e<=g.start+0.001);if(k<0)k=ends.length;ends[k]=g.end;g.lane=k});
   $('#lanes').style.height=Math.max(2,ends.length)*66-10+'px';
@@ -331,7 +368,7 @@ function play(who,buf,from,len,vol){
   s.start(0,Math.max(0,from),len);Object.assign(P,{src:s,who,t0:ctx.currentTime,off:Math.max(0,from)});
   s.onended=()=>{if(P.src===s){if(who==='r')st.rpos=0;else{const g=byId(who.slice(0,-1));if(g)g.ppos=null}P.src=null;P.who=null;ui()}};ui();
 }
-function stop(){if(P.src){if(P.who==='r')st.rpos=ppos();else if(P.who.endsWith('a')){const g=byId(P.who.slice(0,-1));if(g)g.ppos=ppos()}const s=P.src;P.src=null;P.who=null;try{s.stop()}catch(e){}}ui()}
+function stop(){if(P.src){saveSoon();if(P.who==='r')st.rpos=ppos();else if(P.who.endsWith('a')){const g=byId(P.who.slice(0,-1));if(g)g.ppos=ppos()}const s=P.src;P.src=null;P.who=null;try{s.stop()}catch(e){}}ui()}
 const ppos=()=>P.src?P.off+(ctx.currentTime-P.t0):0;
 async function playRes(from){if(!await fresh())return;play('r',st.res,from,undefined,1)}
 $('#rs').onclick=()=>{stop();st.rpos=0};
@@ -449,11 +486,37 @@ async function synth(bpm,root,minor,bright,secs){
 
 renderList();loop();
 (async()=>{
+  idb=await idbOpen();
+  let saved=null;
+  try{saved=idb&&await dbGet('kv','project')}catch(e){}
   try{
-    for(const [n,bpm,root,mi,br] of [['Demo loop: neon drift',120,57,true,1300],['Demo loop: harbour lights',124,60,false,2400],['Demo loop: late train',118,55,true,900]])
-      addSong(n,await synth(bpm,root,mi,br,28));
-    renderList();await combine();
-  }catch(e){say('Add two or more songs to get started.')}
+    if(saved&&saved.order){
+      say('Restoring your songs…');
+      applyGlobals(saved.g||{});uid=saved.uid||0;
+      let missing=0;
+      for(const o of saved.order){
+        try{
+          const rec=await dbGet('files',o.id);if(!rec){missing++;continue}
+          const buf=rec.demo?await synth(...rec.demo,28):await ensureCtx().decodeAudioData(await rec.blob.arrayBuffer());
+          const s=addSong(rec.name,buf,rec.demo?{demo:rec.demo}:{blob:rec.blob},o.id),d=buf.duration;
+          Object.assign(s,{vol:o.vol,fx:o.fx,len:o.len,off:o.off||0,ppos:o.ppos});
+          s.a=Math.min(Math.max(0,o.a),d);s.b=Math.min(Math.max(s.a,o.b),d);
+          uid=Math.max(uid,s.id);
+        }catch(e){missing++}
+      }
+      st.rpos=saved.rpos||0;ready=true;renderList();
+      if(songs.length>1){await combine();st.rpos=Math.min(saved.rpos||0,st.res?st.res.duration:0)}
+      if(!songs.length&&!missing)say('Add two or more songs to get started.');
+      else say('Welcome back. Restored '+songs.length+' song'+(songs.length===1?'':'s')+(missing?', '+missing+' could not be loaded':'')+'.');
+    }else{
+      for(const [n,bpm,root,mi,br] of [['Demo loop: neon drift',120,57,true,1300],['Demo loop: harbour lights',124,60,false,2400],['Demo loop: late train',118,55,true,900]]){
+        const params=[bpm,root,mi,br],s=addSong(n,await synth(...params,28),{demo:params});await saveFile(s);
+      }
+      ready=true;renderList();await combine();
+    }
+  }catch(e){ready=true;say('Add two or more songs to get started.')}
+  sv(idb?'Saved in this browser.':'Not saved: this browser is blocking storage.');
+  ui();
 })();
 }
 </script>

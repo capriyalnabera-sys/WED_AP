@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Song mixer</title>
+<meta name="claude:search" content="A two-deck song mixer that runs in the browser. Load your own audio files or the built-in demo loops onto deck A and deck B, shape them with volume, tempo and three-band EQ, and blend them with a crossfader. Pick a crossfade effect such as smooth fade, filter sweep, echo out, tape stop or quick cut, set its length, or turn on auto mix to blend through a playlist. Looks like a clean DJ controller with coloured waveforms.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111216);--ink:light-dark(#15161a,#f1f1f3);--mut:light-dark(#62646d,#a2a4ae);--line:light-dark(#dedfe4,#2e3038);--card:light-dark(#f4f4f6,#1b1c22);--wave:light-dark(#cdced5,#3b3d47);--a:#ff4f3a;--b:#2c5cff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:22px;margin:0 0 12px;font-weight:800}
+header{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+.sub{color:var(--mut);margin:8px 0 0;max-width:62ch}
+.meter{flex:0 1 260px;font-size:14px;color:var(--mut)}
+.bar{height:10px;border-radius:5px;background:var(--card);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--b));transition:width .06s linear}
+button,.btn{font:inherit;font-size:15px;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.btn:hover{border-color:var(--ink)}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible,.btn:focus-within{outline:3px solid var(--b);outline-offset:2px}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--ink)}
+select{font:inherit;font-size:16px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.deck{background:var(--card);border-radius:18px;padding:18px;border:2px solid transparent;transition:border-color .2s}
+.deck.on{border-color:var(--c)}
+.deck input[type=range]{accent-color:var(--c)}
+.dh{display:flex;gap:14px;align-items:center}
+.dl{font-weight:800;font-size:46px;line-height:1;color:var(--c);width:36px;flex:none}
+.dt{flex:1;display:grid}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:18px}
+.tm,output,.d,.n{font-variant-numeric:tabular-nums}
+.tm{color:var(--mut);font-size:14px}
+canvas{display:block;width:100%;height:120px;margin:14px 0;cursor:pointer;touch-action:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.row .pri{min-width:110px}
+.knobs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px}
+.knobs label{display:grid;grid-template-columns:1fr auto;font-size:14px;color:var(--mut)}
+.knobs input{grid-column:1/-1}
+.knobs output{color:var(--ink)}
+.mixer{margin-top:16px;border:2px solid var(--ink);border-radius:18px;padding:18px}
+.xfrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center}
+.xfrow b{font-size:34px;line-height:1;font-weight:800}
+#xf{appearance:none;-webkit-appearance:none;background:transparent;height:48px}
+#xf::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--a),var(--b))}
+#xf::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:46px;border-radius:9px;background:var(--ink);border:3px solid var(--bg);margin-top:-17px}
+#xf::-moz-range-track{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--a),var(--b))}
+#xf::-moz-range-thumb{width:24px;height:40px;border-radius:9px;background:var(--ink);border:3px solid var(--bg)}
+.set{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:16px}
+.lab{display:block;font-size:14px;color:var(--mut);margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;margin:0}
+.chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid var(--line);border-radius:999px;font-weight:600;font-size:15px;cursor:pointer}
+.chip input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip input:focus-visible+span{outline:3px solid var(--b);outline-offset:2px}
+.hint{color:var(--mut);font-size:14px;margin:8px 0 0}
+.go{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin-top:18px}
+#go{font-size:17px;min-height:52px;padding:0 24px}
+.prog{flex:1 1 200px;height:8px;border-radius:4px;background:var(--card);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--ink)}
+.tog{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--ink)}
+.list{margin-top:28px}
+.lh{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.lh h2{margin:0}
+ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+li .n{width:24px;color:var(--mut)}
+li .t{flex:1 1 180px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .d{color:var(--mut);width:44px}
+li button{min-height:40px;padding:0 12px;font-size:14px}
+.tag{font-size:13px;font-weight:600;color:#fff;border-radius:6px;padding:1px 7px}
+.empty{color:var(--mut);padding:14px 0}
+#msg{min-height:24px;color:var(--mut);font-size:14px;margin:12px 0 0}
+.keys{color:var(--mut);font-size:14px;margin-top:20px}
+kbd{font:inherit;font-weight:600;border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--ink)}
+.drop{position:fixed;inset:0;display:none;place-items:center;background:color-mix(in srgb,var(--bg) 85%,transparent);font-size:28px;font-weight:800;z-index:9;border:4px dashed var(--ink)}
+body.dragging .drop{display:grid}
+@media(max-width:860px){.set{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.set>:first-child{grid-column:1/-1}}
+@media(max-width:700px){.decks{grid-template-columns:minmax(0,1fr)}.xfrow b{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Song mixer</h1>
+    <p class="sub">Play two songs side by side and blend them with the crossfader, or let a crossfade effect carry you from one to the next. Drop audio files anywhere on the page to add them.</p>
+  </div>
+  <div class="meter">Master output<div class="bar"><i id="lvl"></i></div></div>
+</header>
+
+<div class="decks" id="decks"></div>
+
+<section class="mixer" aria-label="Mixer">
+  <div class="xfrow">
+    <b style="color:var(--a)">A</b>
+    <input type="range" id="xf" min="0" max="1" step="0.001" value="0" aria-label="Crossfader, deck A to deck B">
+    <b style="color:var(--b)">B</b>
+  </div>
+  <div class="set">
+    <div>
+      <span class="lab">Crossfade effect</span>
+      <div class="chips" id="fx"></div>
+      <p class="hint" id="fxhint"></p>
+    </div>
+    <div>
+      <label class="lab" for="curve">Fader curve</label>
+      <select id="curve">
+        <option value="power">Smooth (equal power)</option>
+        <option value="linear">Linear</option>
+        <option value="sharp">Sharp (DJ cut)</option>
+      </select>
+      <label class="lab" for="master" style="margin-top:14px">Master volume <output id="mo">90%</output></label>
+      <input type="range" id="master" min="0" max="1" step="0.01" value="0.9">
+    </div>
+    <div>
+      <label class="lab" for="dur">Crossfade length <output id="durO">8 s</output></label>
+      <input type="range" id="dur" min="1" max="20" step="0.5" value="8">
+      <label class="tog" style="margin-top:10px"><input type="checkbox" id="auto"> Auto mix the playlist</label>
+      <p class="hint" style="margin-top:2px">Starts the next song and crossfades in before the current one ends.</p>
+    </div>
+  </div>
+  <div class="go">
+    <button class="pri" id="go">Crossfade to deck B</button>
+    <div class="prog" aria-hidden="true"><i id="prog"></i></div>
+  </div>
+  <p id="msg" role="status" aria-live="polite"></p>
+</section>
+
+<section class="list">
+  <div class="lh">
+    <h2>Playlist</h2>
+    <label class="btn">Add songs<input type="file" id="add" accept="audio/*" multiple hidden></label>
+  </div>
+  <ol id="list"><li class="empty">Preparing demo loops…</li></ol>
+  <p class="hint">The three demo loops are generated in your browser so you can try the mixer straight away. Your own files stay on your device.</p>
+</section>
+
+<p class="keys">Keys: <kbd>A</kbd> play or pause deck A, <kbd>L</kbd> deck B, <kbd>X</kbd> start the crossfade.</p>
+</main>
+<div class="drop">Drop songs to add them</div>
+<i id="pw" style="color:var(--wave)" hidden></i>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=m=>{$('#msg').textContent=m};
+const FX=[
+  ['fade','Smooth fade','A clean blend from one song into the other.'],
+  ['filter','Filter sweep','The outgoing song is muffled by a closing low-pass filter as the next one rises.'],
+  ['echo','Echo out','The outgoing song is sent into a fading echo that keeps ringing after it stops.'],
+  ['brake','Tape stop','The outgoing song slows down to a halt like a turntable losing power.'],
+  ['cut','Quick cut','Holds the current song, then swaps instantly halfway through the length.']
+];
+const st={xf:0,curve:'power',fx:'fade',dur:8,auto:false,master:0.9,trans:null};
+const playlist=[];
+let ctx=null,master,analyser,meterBuf,level=0;
+
+function ensureCtx(){
+  if(!ctx){
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    master=ctx.createGain();master.gain.value=st.master;
+    analyser=ctx.createAnalyser();analyser.fftSize=1024;meterBuf=new Float32Array(analyser.fftSize);
+    master.connect(analyser);analyser.connect(ctx.destination);
+    decks.forEach(d=>d.build());applyXf(true);
+  }
+  if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  return ctx;
+}
+
+class Deck{
+  constructor(k,c){Object.assign(this,{k,c,buf:null,name:'',idx:-1,src:null,playing:false,offset:0,t0:0,rate:1,vol:0.85,eq:[0,0,0],peaks:null})}
+  build(){
+    const c=ctx,bq=(type,f,q)=>{const n=c.createBiquadFilter();n.type=type;n.frequency.value=f;if(q)n.Q.value=q;return n};
+    this.lo=bq('lowshelf',250);this.mi=bq('peaking',1000,0.9);this.hi=bq('highshelf',4000);this.fx=bq('lowpass',20000,0.9);
+    this.vg=c.createGain();this.xg=c.createGain();
+    this.lo.connect(this.mi).connect(this.hi).connect(this.fx).connect(this.vg).connect(this.xg).connect(master);
+    this.send=c.createGain();this.send.gain.value=0;
+    this.dl=c.createDelay(2);this.dl.delayTime.value=0.375;
+    this.fb=c.createGain();this.fb.gain.value=0.5;
+    this.vg.connect(this.send).connect(this.dl);this.dl.connect(this.fb).connect(this.dl);this.dl.connect(master);
+    this.setVol(this.vol);this.eq.forEach((v,i)=>this.setEq(i,v));
+  }
+  get dur(){return this.buf?this.buf.duration:0}
+  pos(){return this.playing&&ctx?Math.min(this.dur,this.offset+(ctx.currentTime-this.t0)*this.rate):this.offset}
+  play(){
+    if(!this.buf)return say('Load a song into deck '+this.k+' first.');
+    ensureCtx();if(this.playing)return;
+    if(this.offset>=this.dur-0.05)this.offset=0;
+    const s=ctx.createBufferSource();s.buffer=this.buf;s.playbackRate.value=this.rate;s.connect(this.lo);
+    s.onended=()=>{if(this.src!==s)return;this.src=null;this.playing=false;this.offset=0;ui()};
+    s.start(0,this.offset);this.t0=ctx.currentTime;this.src=s;this.playing=true;ui();
+  }
+  pause(){if(!this.playing)return;this.offset=this.pos();const s=this.src;this.src=null;this.playing=false;try{s.stop()}catch(e){}ui()}
+  toggle(){this.playing?this.pause():this.play()}
+  seek(t){const w=this.playing;this.pause();this.offset=Math.max(0,Math.min(this.dur,t));if(w)this.play();ui()}
+  setRate(r){if(this.playing){this.offset=this.pos();this.t0=ctx.currentTime}this.rate=r;if(this.src)this.src.playbackRate.value=r}
+  setVol(v){this.vol=v;if(this.vg)this.vg.gain.setTargetAtTime(v,ctx.currentTime,0.02)}
+  setEq(i,db){this.eq[i]=db;if(this.lo)[this.lo,this.mi,this.hi][i].gain.setTargetAtTime(db,ctx.currentTime,0.02)}
+  load(it){this.pause();Object.assign(this,{buf:it.buf,name:it.name,peaks:it.peaks,offset:0});renderList();ui()}
+}
+const decks=[new Deck('A','var(--a)'),new Deck('B','var(--b)')];
+
+const KN=[['vol','Volume',0,1,0.01,0.85,v=>Math.round(v*100)+'%'],['rate','Tempo',0.8,1.2,0.005,1,v=>(v*100).toFixed(1)+'%'],
+  ['eq0','Low',-24,6,0.5,0,v=>(v>0?'+':'')+v+' dB'],['eq1','Mid',-24,6,0.5,0,v=>(v>0?'+':'')+v+' dB'],['eq2','High',-24,6,0.5,0,v=>(v>0?'+':'')+v+' dB']];
+$('#decks').innerHTML=decks.map(d=>`<section class="deck" id="deck${d.k}" style="--c:${d.c}" aria-label="Deck ${d.k}">
+  <div class="dh"><span class="dl">${d.k}</span><div class="dt"><strong class="nm">No song loaded</strong><span class="tm">0:00 / 0:00</span></div>
+  <label class="btn">Load file<input type="file" accept="audio/*" hidden class="file"></label></div>
+  <canvas aria-label="Waveform of deck ${d.k}, click to jump"></canvas>
+  <div class="row"><button class="pri play">Play</button><button class="cue">Back to start</button><button class="reset">Reset EQ and tempo</button></div>
+  <div class="knobs">${KN.map(([id,l,mn,mx,s,v,f])=>`<label>${l} <output data-o="${id}">${f(v)}</output><input type="range" data-k="${id}" min="${mn}" max="${mx}" step="${s}" value="${v}"></label>`).join('')}</div>
+</section>`).join('');
+
+decks.forEach(d=>{
+  d.el=$('#deck'+d.k);const q=s=>d.el.querySelector(s);
+  Object.assign(d,{$nm:q('.nm'),$tm:q('.tm'),$play:q('.play'),cv:q('canvas')});
+  d.$play.onclick=()=>d.toggle();
+  q('.cue').onclick=()=>d.seek(0);
+  const setK=(id,v)=>{
+    if(id==='vol')d.setVol(v);else if(id==='rate')d.setRate(v);else d.setEq(+id[2],v);
+    q(`[data-o="${id}"]`).textContent=KN.find(k=>k[0]===id)[6](v);
+  };
+  d.el.querySelectorAll('input[type=range]').forEach(r=>r.oninput=()=>setK(r.dataset.k,+r.value));
+  q('.reset').onclick=()=>KN.slice(1).forEach(k=>{q(`[data-k="${k[0]}"]`).value=k[5];setK(k[0],k[5])});
+  q('.file').onchange=async e=>{const its=await addFiles(e.target.files);if(its[0])d.load(its[0]);e.target.value=''};
+  d.cv.addEventListener('pointerdown',e=>{if(!d.buf)return;const r=d.cv.getBoundingClientRect();d.seek((e.clientX-r.left)/r.width*d.dur)});
+});
+
+function gains(x){
+  if(st.curve==='linear')return[1-x,x];
+  if(st.curve==='sharp')return[Math.min(1,(1-x)*2),Math.min(1,x*2)];
+  return[Math.cos(x*Math.PI/2),Math.sin(x*Math.PI/2)];
+}
+function applyXf(now){
+  $('#xf').value=st.xf;
+  if(!ctx)return;
+  const g=gains(st.xf);decks.forEach((d,i)=>d.xg.gain.setTargetAtTime(g[i],ctx.currentTime,now?0.001:0.012));
+}
+
+function startTrans(){
+  if(st.trans)return endTrans(true);
+  const to=st.xf<0.5?1:0,inc=decks[to],out=decks[1-to];
+  if(!inc.buf)return say('Load a song into deck '+inc.k+' to crossfade into it.');
+  ensureCtx();if(!inc.playing)inc.play();
+  const now=ctx.currentTime,fx=st.fx;
+  st.trans={from:st.xf,to,inc,out,t0:now,dur:st.dur,fx,rate:out.rate};
+  if(fx==='echo'){const g=out.send.gain;g.cancelScheduledValues(now);g.setValueAtTime(0,now);g.linearRampToValueAtTime(0.75,now+st.dur*0.5)}
+  if(fx==='filter'){const f=out.fx.frequency;f.cancelScheduledValues(now);f.setValueAtTime(20000,now);f.exponentialRampToValueAtTime(140,now+st.dur)}
+  say(FX.find(f=>f[0]===fx)[1]+' from deck '+out.k+' to deck '+inc.k+' over '+st.dur+' s.');
+  ui();
+}
+function stepTrans(){
+  const t=st.trans;if(!t)return;
+  const p=Math.min(1,(ctx.currentTime-t.t0)/t.dur);
+  st.xf=t.fx==='cut'?(p<0.5?t.from:t.to):t.from+(t.to-t.from)*p;
+  if(t.fx==='brake'&&t.out.playing)t.out.setRate(Math.max(0.03,t.rate*(1-p)));
+  applyXf();$('#prog').style.width=p*100+'%';
+  if(p>=1)endTrans(false);
+}
+function endTrans(cancelled){
+  const t=st.trans;st.trans=null;const now=ctx.currentTime;
+  t.out.send.gain.cancelScheduledValues(now);t.out.send.gain.setTargetAtTime(0,now,0.05);
+  t.out.fx.frequency.cancelScheduledValues(now);t.out.fx.frequency.setValueAtTime(20000,now);
+  if(t.fx==='brake')t.out.setRate(t.rate);
+  if(!cancelled){t.out.pause();st.xf=t.to;applyXf();say('Now playing deck '+t.inc.k+'.')}else say('Crossfade stopped.');
+  $('#prog').style.width='0';ui();
+}
+function autoCheck(){
+  if(!st.auto||st.trans||!ctx)return;
+  const li=st.xf<0.5?0:1,live=decks[li],other=decks[1-li];
+  if(!live.playing||live.idx<0)return;
+  if((live.dur-live.pos())/live.rate>st.dur+0.3)return;
+  const next=playlist[live.idx+1];if(!next)return;
+  if(other.idx!==live.idx+1)other.load(next);
+  other.seek(0);startTrans();
+}
+
+const probe=$('#pw');
+function drawWave(d,wave,ink){
+  const cv=d.cv,w=cv.clientWidth,h=cv.clientHeight,r=devicePixelRatio||1;
+  if(!w)return;
+  if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+  const g=cv.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);
+  if(!d.peaks){g.fillStyle=wave;g.fillRect(0,h/2-1,w,2);return}
+  const col=getComputedStyle(d.el).getPropertyValue('--c').trim(),n=Math.floor(w/3),p=d.dur?d.pos()/d.dur:0;
+  for(let i=0;i<n;i++){
+    const v=d.peaks[Math.floor(i/n*d.peaks.length)],bh=Math.max(2,v*h*0.92);
+    g.fillStyle=i/n<p?col:wave;g.fillRect(i*3,(h-bh)/2,2,bh);
+  }
+  g.fillStyle=ink;g.fillRect(Math.min(w-2,p*w),0,2,h);
+}
+function loop(){
+  stepTrans();autoCheck();
+  const wave=getComputedStyle(probe).color,ink=getComputedStyle(document.body).color;
+  decks.forEach(d=>{drawWave(d,wave,ink);d.$tm.textContent=fmt(d.pos())+' / '+fmt(d.dur)});
+  if(analyser){analyser.getFloatTimeDomainData(meterBuf);let m=0;for(const v of meterBuf)m=Math.max(m,Math.abs(v));level=Math.max(m,level*0.9);$('#lvl').style.width=Math.min(100,level*100)+'%'}
+  requestAnimationFrame(loop);
+}
+
+function ui(){
+  decks.forEach(d=>{d.$play.textContent=d.playing?'Pause':'Play';d.$nm.textContent=d.name||'No song loaded';d.el.classList.toggle('on',d.playing)});
+  $('#go').textContent=st.trans?'Stop crossfade':'Crossfade to deck '+(st.xf<0.5?'B':'A');
+}
+function renderList(){
+  decks.forEach(d=>d.idx=playlist.findIndex(it=>it.buf===d.buf));
+  $('#list').innerHTML=playlist.length?playlist.map((it,i)=>`<li><span class="n">${i+1}</span><span class="t">${esc(it.name)}</span>
+    ${decks.filter(d=>d.idx===i).map(d=>`<span class="tag" style="background:${d.c}">On ${d.k}</span>`).join('')}
+    <span class="d">${fmt(it.buf.duration)}</span>
+    <button data-a="0" data-i="${i}">Load A</button><button data-a="1" data-i="${i}">Load B</button><button data-a="x" data-i="${i}" aria-label="Remove ${esc(it.name)}">Remove</button></li>`).join('')
+    :'<li class="empty">Add songs to build a set.</li>';
+}
+$('#list').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;
+  if(b.dataset.a==='x'){playlist.splice(i,1);renderList()}else decks[+b.dataset.a].load(playlist[i]);
+};
+
+function peaksOf(buf,n=1200){
+  const ch=buf.getChannelData(0),step=Math.max(1,Math.floor(ch.length/n)),out=new Float32Array(n);let max=0;
+  for(let i=0;i<n;i++){let m=0;const s=i*step;for(let j=s;j<s+step&&j<ch.length;j+=4){const v=Math.abs(ch[j]);if(v>m)m=v}out[i]=m;if(m>max)max=m}
+  if(max)for(let i=0;i<n;i++)out[i]/=max;
+  return out;
+}
+function addItem(name,buf){const it={name,buf,peaks:peaksOf(buf)};playlist.push(it);return it}
+async function addFiles(files){
+  ensureCtx();
+  const list=[...files].filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|ogg|oga|m4a|aac|flac|webm|opus)$/i.test(f.name));
+  if(!list.length){say('Those files are not audio.');return[]}
+  const added=[];
+  for(const f of list){
+    say('Reading '+f.name+'…');
+    try{const buf=await ctx.decodeAudioData(await f.arrayBuffer());added.push(addItem(f.name.replace(/\.[^.]+$/,''),buf))}
+    catch(e){say('Could not read '+f.name+'. Try MP3, WAV or OGG.')}
+  }
+  if(added.length)say('Added '+added.length+' song'+(added.length>1?'s':'')+' to the playlist.');
+  renderList();return added;
+}
+
+$('#fx').innerHTML=FX.map(([v,l])=>`<label class="chip"><input type="radio" name="fx" value="${v}"${v==='fade'?' checked':''}><span>${l}</span></label>`).join('');
+const fxHint=()=>{$('#fxhint').textContent=FX.find(f=>f[0]===st.fx)[2]};fxHint();
+$('#fx').onchange=e=>{st.fx=e.target.value;fxHint()};
+$('#xf').oninput=e=>{if(st.trans)endTrans(true);st.xf=+e.target.value;applyXf();ui()};
+$('#curve').onchange=e=>{st.curve=e.target.value;applyXf()};
+$('#dur').oninput=e=>{st.dur=+e.target.value;$('#durO').textContent=st.dur+' s'};
+$('#master').oninput=e=>{st.master=+e.target.value;$('#mo').textContent=Math.round(st.master*100)+'%';if(master)master.gain.setTargetAtTime(st.master,ctx.currentTime,0.02)};
+$('#auto').onchange=e=>{st.auto=e.target.checked;say(st.auto?'Auto mix is on. Play a song and the next one will crossfade in near its end.':'Auto mix is off.')};
+$('#go').onclick=startTrans;
+$('#add').onchange=async e=>{await addFiles(e.target.files);e.target.value=''};
+
+let dragN=0;
+addEventListener('dragenter',e=>{if([...e.dataTransfer.types].includes('Files')){dragN++;document.body.classList.add('dragging')}});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('dragging')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('dragging');if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)});
+addEventListener('keydown',e=>{
+  if(e.target.closest('select')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='a')decks[0].toggle();else if(k==='l')decks[1].toggle();else if(k==='x')startTrans();
+});
+
+async function synth(bpm,root,minor,bright,secs){
+  const sr=44100,oc=new OfflineAudioContext(2,Math.ceil(sr*secs),sr);
+  const out=oc.createGain();out.gain.value=0.55;const comp=oc.createDynamicsCompressor();out.connect(comp).connect(oc.destination);
+  const noise=oc.createBuffer(1,sr*0.2,sr),nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const hz=m=>440*2**((m-69)/12),beat=60/bpm,beats=Math.floor(secs/beat);
+  const prog=minor?[0,8,3,10]:[0,7,9,5],tri=minor?[0,3,7,10]:[0,4,7,11];
+  const env=(g,t,a,pk,d)=>{g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(pk,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+d)};
+  for(let i=0;i<beats;i++){
+    const t=i*beat,r=root+prog[Math.floor(i/4)%4];
+    if(i>=8&&i<beats-4){const o=oc.createOscillator(),g=oc.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+0.12);env(g,t,0.003,0.9,0.32);o.connect(g).connect(out);o.start(t);o.stop(t+0.4)}
+    const h=oc.createBufferSource(),hf=oc.createBiquadFilter(),hg=oc.createGain();h.buffer=noise;hf.type='highpass';hf.frequency.value=7000;env(hg,t+beat/2,0.002,0.16,0.06);h.connect(hf).connect(hg).connect(out);h.start(t+beat/2);h.stop(t+beat/2+0.1);
+    if(i>=4){const b=oc.createOscillator(),bg=oc.createGain();b.type='triangle';b.frequency.value=hz(r-24);env(bg,t+beat/2,0.01,0.4,beat*0.4);b.connect(bg).connect(out);b.start(t+beat/2);b.stop(t+beat)}
+    if(i%4===0){
+      const f=oc.createBiquadFilter(),pg=oc.createGain();f.type='lowpass';f.frequency.value=bright;env(pg,t,0.25,0.07,beat*3.6);f.connect(pg).connect(out);
+      tri.forEach(n=>[-6,6].forEach(dt=>{const o=oc.createOscillator();o.type='sawtooth';o.frequency.value=hz(r+n);o.detune.value=dt;o.connect(f);o.start(t);o.stop(t+beat*4.2)}));
+      const ar=oc.createOscillator(),ag=oc.createGain();ar.type='square';ar.frequency.value=hz(r+12+tri[(i/4)%3|0]+12);env(ag,t+beat*2.5,0.01,0.03,0.4);ar.connect(ag).connect(out);ar.start(t+beat*2.5);ar.stop(t+beat*3.2);
+    }
+  }
+  return oc.startRendering();
+}
+
+ui();loop();
+(async()=>{
+  try{
+    const demos=[['Demo: neon drift',120,57,true,1300],['Demo: harbour lights',124,60,false,2400],['Demo: late train',118,55,true,900]];
+    for(const [n,bpm,root,mi,br] of demos)addItem(n,await synth(bpm,root,mi,br,40));
+    decks[0].load(playlist[0]);decks[1].load(playlist[1]);
+  }catch(e){say('Demo loops could not be made in this browser. Add your own songs to start.')}
+  renderList();
+})();
+}
+</script>
+</body>
+</html>
